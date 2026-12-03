@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OU Settings
+GenericName=Desktop Settings
+Comment=Customise the OU Desktop: themes, panel, dock, quick settings
+Exec=@PREFIX@/bin/ou-settings
+Icon=preferences-system
+Terminal=false
+Categories=Settings;DesktopSettings;GTK;
+Keywords=theme;panel;dock;wallpaper;ou;appearance;
+StartupNotify=true

@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""ou-session: start and supervise the OU Desktop session.
+
+Order: settings daemon -> window manager -> polkit agent -> ou-shell -> update manager
+-> XDG autostart.  Crashed components are restarted (rate limited).  The session ends
+when ou-shell exits with code 100 ("Log out" in the power menu) or on SIGTERM/SIGHUP.
+"""
+import configparser
+import glob
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+for cand in (os.path.join(HERE, ".."), os.path.join(HERE, "..", "lib", "ou-desktop"), "/usr/local/lib/ou-desktop", "/usr/lib/ou-desktop"):
+    if os.path.isdir(os.path.join(cand, "oudesktop")):
+        ROOT = os.path.realpath(cand)
+        break
+else:
+    ROOT = os.path.realpath(os.path.join(HERE, ".."))
+SHELL = os.path.join(HERE, "ou-shell")
+
+LOGDIR = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "ou-desktop")
+os.makedirs(LOGDIR, exist_ok=True)
+LOG = open(os.path.join(LOGDIR, "session.log"), "a", buffering=1)
+
+
+def log(*a):
+    print(time.strftime("%F %T"), *a, file=LOG)
+
+
+def have(cmd):
+    return shutil.which(cmd) is not None
+
+
+# --- environment -----------------------------------------------------------------------------
+def setup_env():
+    env = os.environ
+    env["XDG_CURRENT_DESKTOP"] = "OU:XFCE"          # XFCE too, so XFCE-only autostart/settings apply
+    env["XDG_SESSION_DESKTOP"] = "ou-desktop"
+    env["DESKTOP_SESSION"] = "ou-desktop"
+    env["XDG_SESSION_TYPE"] = "x11"
+    env["OU_SESSION"] = "1"
+    env.setdefault("XDG_CONFIG_DIRS", "/etc/xdg")
+    env.setdefault("GTK_OVERLAY_SCROLLING", "0")
+    local_bin = os.path.expanduser("~/.local/bin")
+    if local_bin not in env.get("PATH", ""):
+        env["PATH"] = local_bin + ":" + env.get("PATH", "")
+
+
+def ensure_dbus():
+    """Make sure there is a session bus; re-exec under dbus-run-session if not."""
+    if os.environ.get("DBUS_SESSION_BUS_ADDRESS") or os.environ.get("OU_SESSION_REEXEC"):
+        return
+    os.environ["OU_SESSION_REEXEC"] = "1"
+    if have("dbus-run-session"):
+        os.execvp("dbus-run-session", ["dbus-run-session", "--", sys.executable, os.path.realpath(__file__)])
+    if have("dbus-launch"):
+        os.execvp("dbus-launch", ["dbus-launch", "--exit-with-session", sys.executable, os.path.realpath(__file__)])
+    log("WARNING: no D-Bus session bus available")
+
+
+def export_to_systemd():
+    if os.environ.get("OU_NESTED") == "1":      # nested preview must never touch the real user environment
+        return
+    keys = ["DISPLAY", "XAUTHORITY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS", "PATH"]
+    present = [k for k in keys if k in os.environ]
+    if have("dbus-update-activation-environment"):
+        subprocess.run(["dbus-update-activation-environment", "--systemd"] + present, capture_output=True)
+    if have("systemctl"):
+        subprocess.run(["systemctl", "--user", "import-environment"] + present, capture_output=True)
+
+
+def load_config():
+    path = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "ou-desktop", "config.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+# --- components ---------------------------------------------------------------------------------
+class Component:
+    def __init__(self, name, argv, restart=True, essential=False):
+        self.name, self.argv, self.restart, self.essential = name, argv, restart, essential
+        self.proc = None
+        self.starts = []
+        self.gave_up = False
+
+    def start(self):
+        now = time.time()
+        self.starts = [t for t in self.starts if now - t < 60]
+        if len(self.starts) >= 5:
+            if not self.gave_up:
+                log(f"{self.name}: crashed 5 times in a minute, giving up")
+                self.gave_up = True
+            return
+        self.starts.append(now)
+        try:
+            self.proc = subprocess.Popen(self.argv, stdout=LOG, stderr=LOG, start_new_session=False)
+            log(f"started {self.name} (pid {self.proc.pid})")
+        except OSError as exc:
+            log(f"cannot start {self.name}: {exc}")
+            self.proc = None
+            self.gave_up = True
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(3)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+
+
+def find_wm(cfg):
+    want = cfg.get("session", {}).get("window_manager", "xfwm4")
+    cmds = {"xfwm4": ["xfwm4", "--replace"], "openbox": ["openbox"], "metacity": ["metacity", "--replace"],
+            "marco": ["marco", "--replace"], "mutter": ["mutter", "--replace", "--x11"]}
+    for name in [want] + [n for n in cmds if n != want]:
+        if have(name):
+            return name, cmds[name]
+    return None, None
+
+
+def find_polkit_agent():
+    for p in ("/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1",
+              "/usr/libexec/polkit-gnome-authentication-agent-1",
+              "/usr/lib/x86_64-linux-gnu/libexec/polkit-gnome-authentication-agent-1",
+              "/usr/libexec/xfce-polkit", "/usr/lib/xfce-polkit/xfce-polkit", "/usr/bin/lxpolkit",
+              "/usr/lib/mate-polkit/polkit-mate-authentication-agent-1"):
+        if os.path.exists(p):
+            return [p]
+    return None
+
+
+SKIP_AUTOSTART = {"xfce4-panel", "xfdesktop", "xfwm4", "xfce4-notifyd", "xfsettingsd", "xfce-polkit", "xfce4-power-manager-settings",
+                  "polkit-gnome-authentication-agent-1", "lxpolkit", "ou-session", "ou-shell", "light-locker-settings"}
+
+
+def autostart_entries(own_names):
+    """Yield argv lists for XDG autostart entries that apply to OU/XFCE."""
+    dirs = [os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "autostart")]
+    dirs += [os.path.join(d, "autostart") for d in os.environ.get("XDG_CONFIG_DIRS", "/etc/xdg").split(":")]
+    seen = set()
+    desktops = {"OU", "XFCE"}
+    for d in dirs:
+        for path in sorted(glob.glob(os.path.join(d, "*.desktop"))):
+            base = os.path.basename(path)
+            if base in seen:
+                continue
+            seen.add(base)
+            stem = base[:-8]
+            cp = configparser.RawConfigParser(strict=False)
+            cp.optionxform = str
+            try:
+                cp.read(path, encoding="utf-8")
+                e = cp["Desktop Entry"]
+            except (configparser.Error, KeyError, UnicodeDecodeError):
+                continue
+            if stem in SKIP_AUTOSTART or stem in own_names:
+                continue
+            if e.get("Hidden", "false").lower() == "true" or e.get("X-GNOME-Autostart-enabled", "true").lower() == "false":
+                continue
+            only = {x for x in e.get("OnlyShowIn", "").split(";") if x}
+            notin = {x for x in e.get("NotShowIn", "").split(";") if x}
+            if (only and not (only & desktops)) or (notin & desktops):
+                continue
+            tryexec = e.get("TryExec")
+            if tryexec and not (os.path.isabs(tryexec) and os.access(tryexec, os.X_OK) or have(tryexec)):
+                continue
+            exec_line = e.get("Exec", "")
+            for code in ("%f", "%F", "%u", "%U", "%i", "%c", "%k", "%d", "%D", "%n", "%N", "%v", "%m"):
+                exec_line = exec_line.replace(code, "")
+            if exec_line.strip():
+                yield stem, ["/bin/sh", "-c", exec_line.strip()], float(e.get("X-GNOME-Autostart-Delay", "0") or 0)
+
+
+def main():
+    setup_env()
+    ensure_dbus()
+    export_to_systemd()
+    cfg = load_config()
+    log("=== OU Desktop session starting ===")
+
+    if have("xrdb") and os.path.exists(os.path.expanduser("~/.Xresources")):
+        subprocess.run(["xrdb", "-merge", os.path.expanduser("~/.Xresources")])
+    if have("xsetroot"):
+        subprocess.run(["xsetroot", "-cursor_name", "left_ptr"])
+
+    comps = []
+    if have("xfsettingsd"):
+        comps.append(Component("xfsettingsd", ["xfsettingsd", "--replace"]))
+    wm_name, wm_cmd = find_wm(cfg)
+    if wm_cmd:
+        comps.append(Component(wm_name, wm_cmd))
+    else:
+        log("ERROR: no window manager found (install xfwm4)")
+    agent = find_polkit_agent()
+    if agent:
+        comps.append(Component("polkit-agent", agent))
+    shell = Component("ou-shell", [sys.executable, SHELL], essential=True)
+    comps.append(shell)
+    own = set()
+    um_autostart = glob.glob(os.path.expanduser("~/.config/autostart/ou-update-manager*.desktop"))
+    if have("ou-update-manager") and cfg.get("session", {}).get("autostart_update_manager", True) and not um_autostart:
+        comps.append(Component("ou-update-manager", ["ou-update-manager", "--tray"], restart=False))
+
+    stop = {"flag": False}
+    def on_signal(_s, _f):
+        stop["flag"] = True
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(s, on_signal)
+
+    # start in order, WM first so the shell's windows are managed
+    for c in comps:
+        c.start()
+        time.sleep(0.7 if c.name in ("xfsettingsd",) or c.name == wm_name else 0.2)
+
+    pending = sorted(autostart_entries(own), key=lambda t: t[2])
+    start_at = time.time() + 2.5
+    auto = []
+    exit_code = 0
+    while not stop["flag"]:
+        time.sleep(0.4)
+        if pending and time.time() >= start_at:
+            stem, argv, delay = pending.pop(0)
+            auto.append(subprocess.Popen(argv, stdout=LOG, stderr=LOG))
+            log(f"autostart: {stem}")
+            start_at = time.time() + 0.25 + min(delay, 3)
+        for c in comps:
+            if c.proc is None or c.proc.poll() is None or c.gave_up:
+                continue
+            code = c.proc.returncode
+            log(f"{c.name} exited with {code}")
+            if c.essential and code == 100:
+                stop["flag"] = True
+                exit_code = 0
+                break
+            if c.restart:
+                time.sleep(0.5)
+                c.start()
+            else:
+                c.gave_up = True
+        if shell.gave_up:
+            log("ou-shell keeps crashing; ending session")
+            exit_code = 1
+            break
+
+    log("=== OU Desktop session ending ===")
+    for p in auto:
+        if p.poll() is None:
+            p.terminate()
+    for c in reversed(comps):
+        c.stop()
+    return exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

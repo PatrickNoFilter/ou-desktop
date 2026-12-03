@@ -1,0 +1,108 @@
+/* OU Utopia - layered on GTK's built-in Adwaita */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
+
+@define-color bg      #eef6fc;
+@define-color base    #ffffff;
+@define-color raised  #ffffff;
+@define-color line    #bcd5e8;
+@define-color fg      #12304d;
+@define-color dim     #56728c;
+@define-color leaf    #1e9be9;
+@define-color moss    #1266b8;
+@define-color amber   #ff8a1f;
+@define-color theme_bg_color @bg;
+@define-color theme_fg_color @fg;
+@define-color theme_base_color @base;
+@define-color theme_text_color @fg;
+@define-color theme_selected_bg_color @moss;
+@define-color theme_selected_fg_color #ffffff;
+@define-color borders @line;
+
+window, dialog, .background { background-color: @bg; color: @fg; }
+.view, iconview, textview text, treeview.view, list { background-color: @base; color: @fg; }
+window:backdrop, dialog:backdrop, .background:backdrop, notebook > stack:backdrop, headerbar:backdrop, .titlebar:backdrop, toolbar:backdrop, menubar:backdrop { background-color: @bg; }
+.view:backdrop, iconview:backdrop, textview text:backdrop, treeview.view:backdrop, list:backdrop { background-color: @base; color: @fg; }
+.sidebar:backdrop, .sidebar .view:backdrop, .sidebar treeview.view:backdrop { background-color: #f7fbfe; }
+XfdesktopIconView.view:backdrop { background: transparent; }
+
+*:selected, .view:selected, iconview:selected, textview text selection, entry selection, row:selected, treeview.view:selected {
+  background-color: @moss; color: #fff; }
+
+headerbar, .titlebar, toolbar, menubar { background-image: none; background-color: @bg; color: @fg; border-color: @line; box-shadow: none; }
+menubar > menuitem:hover { background-color: @raised; box-shadow: inset 0 -2px @leaf; }
+
+button { background-image: none; background-color: @raised; color: @fg; border: 1px solid @line; border-radius: 7px; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }
+button:hover { background-color: #dff1fd; border-color: @moss; }
+button:active, button:checked { background-image: none; background-color: @moss; border-color: @leaf; color: #fff; }
+button:backdrop { background-image: none; background-color: @raised; border-color: @line; }
+toolbar button:backdrop, button.flat:backdrop { background-color: transparent; border-color: transparent; }
+entry:backdrop { background-image: none; background-color: @base; border-color: @line; }
+.xfce4-panel button:backdrop { background-color: transparent; border: none; }
+button:disabled { background-color: @bg; color: #8ba2b6; }
+button.flat, toolbar button, headerbar button.flat { background-color: transparent; border-color: transparent; }
+button.flat:hover, toolbar button:hover { background-color: @raised; }
+button.suggested-action { background-image: none; background-color: @leaf; color: #ffffff; border-color: @leaf; }
+button.destructive-action { background-image: none; background-color: #d9502e; color: #fff; border-color: #b83d1f; }
+
+entry, spinbutton { background-image: none; background-color: @base; color: @fg; border: 1px solid @line; border-radius: 7px; box-shadow: none; }
+entry:focus, spinbutton:focus { border-color: @leaf; box-shadow: 0 0 0 1px @leaf; }
+
+/* Desktop right-click menu: dark surface with white text. Panel menus keep
+   their own colours via the more specific .xfce4-panel menu rules below. */
+menu, .menu, .context-menu { background-color: #0a3763; color: #ffffff; border: 1px solid @moss; padding: 4px; }
+menu menuitem, menu menuitem label, .menu menuitem label, .context-menu menuitem label { color: #ffffff; }
+menuitem { border-radius: 5px; }
+menuitem:hover, menuitem:hover label { background-color: @moss; color: #ffffff; }
+menu menuitem:disabled, menu menuitem:disabled label, .menu menuitem:disabled label, .context-menu menuitem:disabled label { color: rgba(255,255,255,.45); }
+menu separator { background-color: rgba(255,255,255,.22); }
+popover, popover.background { background-color: #f7fbfe; color: @fg; border: 1px solid @line; }
+tooltip, tooltip.background { background-color: #0a3763; color: #ffffff; border: 1px solid @moss; }
+tooltip label, tooltip.background label { color: #ffffff; }
+
+notebook > header { background-color: @bg; border-color: @line; }
+notebook > stack { background-color: @bg; }
+notebook > header tab:checked { box-shadow: inset 0 -3px @leaf; color: @fg; }
+notebook > header.bottom tab:checked { box-shadow: inset 0 3px @leaf; }
+
+check:checked, radio:checked, check:indeterminate, radio:indeterminate { background-image: none; background-color: @leaf; border-color: @leaf; color: #ffffff; box-shadow: none; -gtk-icon-shadow: none; }
+switch { background-color: @base; border-color: @line; }
+switch:checked { background-color: @moss; border-color: @leaf; }
+scale highlight, progressbar progress, levelbar block.filled { background-image: none; background-color: @leaf; border-color: @leaf; }
+scale trough, progressbar trough { background-color: @base; border-color: @line; }
+scrollbar { background-color: @base; border-color: @line; }
+scrollbar slider { background-color: #8fb8d8; }
+scrollbar slider:hover { background-color: @leaf; }
+spinner:checked { color: @leaf; }
+*:link, button:link { color: #0d6fc4; }
+
+.sidebar, .sidebar .view, .sidebar treeview.view { background-color: #f7fbfe; }
+.sidebar .view:selected, .sidebar treeview.view:selected, .sidebar row:selected { background-color: @moss; color: #fff; }
+treeview.view header button { background-color: @bg; border-radius: 0; color: @dim; }
+
+/* XFCE panel */
+.xfce4-panel.background, .xfce4-panel { background-color: rgba(8,52,99,.90); color: #ffffff; }
+.xfce4-panel button { background-color: transparent; border: none; border-radius: 6px; padding: 1px 5px; }
+.xfce4-panel button { color: #ffffff; }
+.xfce4-panel button:hover { background-color: rgba(255,255,255,.16); }
+.xfce4-panel button:checked, .xfce4-panel button:active { background-color: rgba(255,255,255,.22); color: #ffffff; box-shadow: inset 0 -3px @amber; }
+#tasklist-button.urgent, .xfce4-panel button.needs-attention { box-shadow: inset 0 -2px @amber; }
+#clock-button { color: @amber; font-weight: bold; }
+
+/* desktop labels, notifications, whisker menu */
+XfdesktopIconView.view { background: transparent; color: #fff; }
+XfdesktopIconView.view .label { background-color: rgba(8,45,88,.72); color: #fff; border-radius: 5px; text-shadow: 0 1px 2px #000; }
+XfdesktopIconView.view:selected { background-color: alpha(@moss, .75); border-radius: 6px; }
+#XfceNotifyWindow { background-color: #f7fbfe; border: 1px solid @moss; border-radius: 10px; }
+#whiskermenu-window { background-color: #f7fbfe; }
+
+.xfce4-panel menu { background-color: #f7fbfe; color: @fg; border: 1px solid @line; }
+.xfce4-panel menu, .xfce4-panel menu menuitem, .xfce4-panel menu menuitem label, .xfce4-panel menu label { color: @fg; }
+.xfce4-panel menuitem:hover, .xfce4-panel menuitem:hover label { background-color: @moss; color: #ffffff; }
+.xfce4-panel button label, .xfce4-panel button:backdrop label { color: #ffffff; }
+#clock-button, #clock-button label { color: #ffb04d; }
+
+/* LightDM GTK greeter (login screen) */
+#panel_window { background-color: rgba(8,52,99,.85); color: #ffffff; }
+#panel_window menubar, #panel_window menubar > menuitem { background-color: transparent; color: #ffffff; }
+#login_window, #shutdown_dialog, #restart_dialog { background-color: rgba(246,251,255,.92); color: #12304d; border: 1px solid #35c7f5; border-top: 4px solid #ff8a1f; border-radius: 16px; box-shadow: 0 10px 34px rgba(4,35,70,.45); }
+#login_window #content_frame, #login_window #buttonbox_frame { background-color: transparent; }

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=OU Desktop
+Comment=OU Linux desktop shell: panel, dock, quick settings and notifications
+Exec=@PREFIX@/bin/ou-session
+TryExec=@PREFIX@/bin/ou-session
+Type=Application
+DesktopNames=OU;XFCE
+X-LightDM-DesktopName=OU

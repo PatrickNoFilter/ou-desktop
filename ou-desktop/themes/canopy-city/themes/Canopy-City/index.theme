@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Canopy City
+Comment=Dark forest-city theme for XFCE
+
+[X-GNOME-Metatheme]
+GtkTheme=Canopy-City
+MetacityTheme=Canopy-City
+IconTheme=Canopy-City

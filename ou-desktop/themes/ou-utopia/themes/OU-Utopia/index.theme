@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=OU Utopia
+Comment=Bright utopian-city theme for XFCE
+
+[X-GNOME-Metatheme]
+GtkTheme=OU-Utopia
+MetacityTheme=OU-Utopia
+IconTheme=OU-Utopia

@@ -1,0 +1,153 @@
+"""Small helpers shared by the shell and the settings app."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import traceback
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib  # noqa: E402
+
+PKG_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(PKG_DIR)
+
+
+def _data_dir() -> str:
+    """Where bundled data lives: next to the package (checkout) or in /usr/share."""
+    for cand in (os.path.join(ROOT_DIR, "data"),
+                 os.path.join(ROOT_DIR, "..", "..", "share", "ou-desktop", "data"),
+                 "/usr/local/share/ou-desktop/data",
+                 "/usr/share/ou-desktop/data"):
+        if os.path.isdir(cand):
+            return cand
+    return os.path.join(ROOT_DIR, "data")
+
+
+DATA_DIR = _data_dir()
+DEMO = os.environ.get("OU_SHELL_DEMO", "") not in ("", "0")
+# Nested preview (Xephyr): never write the real user's GTK/xfconf settings or shortcuts.
+NESTED = os.environ.get("OU_NESTED", "") not in ("", "0")
+
+
+def log(*args) -> None:
+    print("[ou-shell]", *args, file=sys.stderr, flush=True)
+
+
+def have(cmd: str) -> bool:
+    return shutil.which(cmd) is not None
+
+
+def run(argv, timeout: float = 4.0, input_text: str | None = None) -> subprocess.CompletedProcess:
+    """Run a command and never raise: failures come back as returncode != 0."""
+    try:
+        env = dict(os.environ, LC_ALL="C", LANG="C")
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
+                              input=input_text, env=env)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(argv, 124, "", "timeout")
+    except (OSError, ValueError) as exc:
+        return subprocess.CompletedProcess(argv, 127, "", str(exc))
+
+
+def out(argv, timeout: float = 4.0) -> str:
+    proc = run(argv, timeout)
+    return proc.stdout.strip() if proc.returncode == 0 else ""
+
+
+def spawn(argv, **kw) -> bool:
+    """Start a detached program."""
+    try:
+        subprocess.Popen(argv, start_new_session=True, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, **kw)
+        return True
+    except (OSError, ValueError) as exc:
+        log("spawn failed:", argv, exc)
+        return False
+
+
+def spawn_shell(cmd: str) -> bool:
+    return spawn(["/bin/sh", "-c", cmd])
+
+
+def in_thread(fn, *args, done=None):
+    """Run fn(*args) in a worker thread; deliver the result to done() on the GTK loop."""
+    def worker():
+        try:
+            res = fn(*args)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+            res = None
+        if done is not None:
+            GLib.idle_add(lambda: (done(res), False)[1])
+    threading.Thread(target=worker, daemon=True).start()
+
+
+class Monitor:
+    """Run a long-lived command (nmcli monitor, pactl subscribe) and call back on output.
+
+    Bursts of lines are coalesced so a flood of events causes one refresh."""
+
+    def __init__(self, argv, callback, settle_ms: int = 250):
+        self.argv, self.callback, self.settle_ms = argv, callback, settle_ms
+        self.proc = None
+        self._pending = False
+        self._stop = False
+        if have(argv[0]):
+            threading.Thread(target=self._loop, daemon=True).start()
+
+    def _kick(self):
+        if not self._pending:
+            self._pending = True
+            GLib.timeout_add(self.settle_ms, self._fire)
+        return False
+
+    def _fire(self):
+        self._pending = False
+        try:
+            self.callback()
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+        return False
+
+    def _loop(self):
+        import time
+        while not self._stop:
+            try:
+                self.proc = subprocess.Popen(self.argv, stdout=subprocess.PIPE,
+                                             stderr=subprocess.DEVNULL, text=True,
+                                             env=dict(os.environ, LC_ALL="C"))
+                for _line in self.proc.stdout:
+                    GLib.idle_add(self._kick)
+            except OSError:
+                pass
+            time.sleep(5)  # restart if the daemon went away
+
+    def stop(self):
+        self._stop = True
+        if self.proc:
+            try:
+                self.proc.terminate()
+            except OSError:
+                pass
+
+
+def human_time(ts: float) -> str:
+    import time
+    delta = time.time() - ts
+    if delta < 45:
+        return "now"
+    if delta < 3600:
+        return f"{int(delta // 60) or 1} min"
+    if delta < 86400:
+        return time.strftime("%H:%M", time.localtime(ts))
+    return time.strftime("%d %b", time.localtime(ts))
+
+
+def markup_escape(text: str) -> str:
+    return GLib.markup_escape_text(text or "")

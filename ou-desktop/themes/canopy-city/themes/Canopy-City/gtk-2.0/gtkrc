@@ -1,0 +1,30 @@
+gtk-color-scheme = "bg_color:#17221f\nfg_color:#e4efe8\nbase_color:#101a18\ntext_color:#e4efe8\nselected_bg_color:#2e7d5b\nselected_fg_color:#ffffff\ntooltip_bg_color:#0b1412\ntooltip_fg_color:#e4efe8"
+
+style "canopy" {
+  xthickness = 2
+  ythickness = 2
+  bg[NORMAL]      = @bg_color
+  bg[PRELIGHT]    = "#2b423a"
+  bg[ACTIVE]      = "#21322d"
+  bg[SELECTED]    = @selected_bg_color
+  bg[INSENSITIVE] = @bg_color
+  fg[NORMAL]      = @fg_color
+  fg[PRELIGHT]    = "#ffffff"
+  fg[ACTIVE]      = @fg_color
+  fg[SELECTED]    = @selected_fg_color
+  fg[INSENSITIVE] = "#607a70"
+  base[NORMAL]    = @base_color
+  base[ACTIVE]    = "#2f473f"
+  base[SELECTED]  = @selected_bg_color
+  base[INSENSITIVE] = @bg_color
+  text[NORMAL]    = @text_color
+  text[ACTIVE]    = "#ffffff"
+  text[SELECTED]  = @selected_fg_color
+  text[INSENSITIVE] = "#607a70"
+}
+style "canopy-tooltip" {
+  bg[NORMAL] = @tooltip_bg_color
+  fg[NORMAL] = @tooltip_fg_color
+}
+class "GtkWidget" style "canopy"
+widget "gtk-tooltip*" style "canopy-tooltip"
