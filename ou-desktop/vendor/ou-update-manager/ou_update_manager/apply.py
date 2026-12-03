@@ -156,14 +156,25 @@ def launch(packages: list[str], config: dict | None = None,
     return True, script
 
 
-def refresh_package_lists() -> tuple[bool, str]:
-    """Run apt-get update with a graphical password prompt."""
-    if util.which("pkexec"):
-        argv = ["pkexec", "apt-get", "update"]
-    else:
-        argv = ["sudo", "-n", "apt-get", "update"]
-    proc = util.run(argv, timeout=600)
-    if proc.returncode != 0:
-        msg = (proc.stderr or proc.stdout).strip().splitlines()
-        return False, msg[-1] if msg else "apt-get update failed"
-    return True, proc.stdout
+def refresh_package_lists(interactive: bool = True) -> tuple[bool, str]:
+    """Run apt-get update without blocking the tray / background check.
+
+    Passwordless sudo is tried first (``sudo -n``).  This is what makes the
+    automatic refresh silent: a sudoers drop-in for ``apt-get update`` grants
+    it without a prompt.  If that is not available and ``interactive`` is true,
+    fall back to pkexec so the user can still refresh from the CLI/GUI.
+    """
+    proc = util.run(["sudo", "-n", "apt-get", "update"], timeout=600)
+    if proc.returncode == 0:
+        return True, proc.stdout
+
+    if interactive and util.which("pkexec"):
+        proc = util.run(["pkexec", "apt-get", "update"], timeout=600)
+        if proc.returncode == 0:
+            return True, proc.stdout
+
+    msg = (proc.stderr or proc.stdout).strip().splitlines()
+    detail = msg[-1] if msg else "apt-get update failed"
+    if "password is required" in detail.lower():
+        detail += " (add a NOPASSWD sudoers rule for 'apt-get update' to refresh silently)"
+    return False, detail
