@@ -54,7 +54,8 @@ class Launcher(Gtk.Window):
         self.connect("key-press-event", self._key)
         self.connect("focus-out-event", self._focus_out)
         self.connect("delete-event", lambda *_: (self.close_launcher(), True)[1])
-        Gio.AppInfoMonitor.get().connect("changed", lambda *_: self._load_apps())
+        self._app_monitor = Gio.AppInfoMonitor.get()
+        self._app_monitor.connect("changed", lambda *_: self._load_apps())
 
         ev = Gtk.EventBox()
         ev.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
@@ -257,6 +258,7 @@ class Launcher(Gtk.Window):
         self.entry.set_text("")
         self.cat, self.query = None, ""
         self._sync_chips()
+        self._load_apps()  # rescan: apps may have been installed while the shell was running
         self.flow.set_max_children_per_line(int(self.cfg.get("launcher.columns", 7)))
         self._refilter()
         h = g.height - panel_h
