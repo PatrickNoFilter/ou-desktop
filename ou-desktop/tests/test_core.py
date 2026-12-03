@@ -18,6 +18,7 @@ from oudesktop.backends import audio, bluetooth, network  # noqa: E402
 from oudesktop.config import DEFAULTS, Config  # noqa: E402
 from oudesktop.notifyd import NotificationCenter, sanitize_markup  # noqa: E402
 from oudesktop.services import Latest  # noqa: E402
+from oudesktop.sni import SNIItem  # noqa: E402
 
 
 def pump(ms=50):
@@ -185,6 +186,30 @@ class NotificationLifecycle(unittest.TestCase):
             self.notify(summary=str(i))
         self.assertEqual(self.c.count, 5)
         self.assertEqual(self.c.items[0].summary, "8")
+
+
+class TrayMenuTests(unittest.TestCase):
+    def test_finds_top_level_launch_entry(self):
+        kids = [
+            (1, {"label": "Up to date", "enabled": False}, []),
+            (2, {"label": "Open _OU Update Manager"}, []),
+            (3, {"label": "Quit"}, []),
+        ]
+        self.assertEqual(SNIItem.find_launch_id(None, kids), 2)
+
+    def test_ignores_hidden_disabled_submenus_and_separators(self):
+        kids = [
+            (1, {"label": "Open hidden", "visible": False}, []),
+            (2, {"label": "Open disabled", "enabled": False}, []),
+            (3, {"type": "separator"}, []),
+            (4, {"label": "Open recent", "children-display": "submenu"}, [(9, {"label": "x"}, [])]),
+            (5, {"label": "Check for updates now"}, []),
+        ]
+        self.assertIsNone(SNIItem.find_launch_id(None, kids))
+
+    def test_launch_word_must_be_a_prefix(self):
+        kids = [(1, {"label": "Reopen last window"}, [])]
+        self.assertIsNone(SNIItem.find_launch_id(None, kids))
 
 
 class ThemeTests(unittest.TestCase):

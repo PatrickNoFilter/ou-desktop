@@ -103,17 +103,31 @@ class TrayButton(Gtk.Button):
         self.set_tooltip_text(text or self.item.title)
         self.set_visible(self.item.status != "Passive")
 
+    def _menu(self, ev):
+        self.item.popup_menu(self, ev, up=self.panel.at_bottom)
+
+    def _fallback(self, ev):
+        # libappindicator items expose only a menu, so use their Open/Show
+        # entry as the left-click action (falling back to the menu itself).
+        self.item.open_from_menu(self, ev, up=self.panel.at_bottom)
+
     def _press(self, _w, ev):
         if ev.button == 1:
-            if self.item.menu_path:
-                self.item.popup_menu(self, ev, up=self.panel.at_bottom)
+            # StatusNotifierItem: Activate is the left-click action unless the
+            # item declares itself a menu (ItemIsMenu).
+            if self.item.item_is_menu or not self.item.menu_path:
+                if self.item.menu_path:
+                    self._menu(ev)
+                else:
+                    self.item.activate(int(ev.x_root), int(ev.y_root))
             else:
-                self.item.activate(int(ev.x_root), int(ev.y_root))
+                self.item.activate(int(ev.x_root), int(ev.y_root),
+                                   on_error=lambda: self._fallback(ev))
         elif ev.button == 2:
             self.item.secondary_activate(int(ev.x_root), int(ev.y_root))
         elif ev.button == 3:
             if self.item.menu_path:
-                self.item.popup_menu(self, ev, up=self.panel.at_bottom)
+                self._menu(ev)
             else:
                 self.item._call("ContextMenu", int(ev.x_root), int(ev.y_root))
         return True

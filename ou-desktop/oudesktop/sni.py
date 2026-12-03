@@ -147,9 +147,16 @@ class SNIItem(GObject.Object):
             return None
 
     # -- actions ----------------------------------------------------------------
-    def _call(self, method: str, *args) -> None:
+    def _call(self, method: str, *args, on_error=None) -> None:
+        def done(conn, res):
+            try:
+                conn.call_finish(res)
+            except GLib.Error:
+                if on_error is not None:
+                    on_error()
+
         self.conn.call(self.bus_name, self.path, ITEM_IFACE, method, GLib.Variant("(ii)", args), None,
-                       Gio.DBusCallFlags.NONE, 2000, None, lambda c, r: self._ignore(c, r))
+                       Gio.DBusCallFlags.NONE, 2000, None, done)
 
     @staticmethod
     def _ignore(conn, res):
@@ -158,8 +165,10 @@ class SNIItem(GObject.Object):
         except GLib.Error:
             pass
 
-    def activate(self, x=0, y=0):
-        self._call("Activate", x, y)
+    def activate(self, x=0, y=0, on_error=None):
+        # Not every StatusNotifierItem implements Activate (libappindicator
+        # items only expose a menu).  The caller can supply a fallback.
+        self._call("Activate", x, y, on_error=on_error)
 
     def secondary_activate(self, x=0, y=0):
         self._call("SecondaryActivate", x, y)
@@ -239,7 +248,20 @@ class SNIItem(GObject.Object):
                 return found
         return None
 
-    def popup_menu(self, widget: Gtk.Widget, event=None, up: bool = False) -> None:
+    def find_launch_id(self, kids):
+        """First enabled top-level Open/Show/Restore entry, if there is one."""
+        words = ("open", "show", "restore", "activate", "launch")
+        for cid, props, sub in kids:
+            if not props.get("visible", True) or not props.get("enabled", True):
+                continue
+            if props.get("type") == "separator" or props.get("children-display") == "submenu" or sub:
+                continue
+            label = str(props.get("label", "")).replace("_", "").strip().casefold()
+            if any(label == w or label.startswith(w + " ") for w in words):
+                return cid
+        return None
+
+    def popup_menu(self, widget: Gtk.Widget, event=None, up: bool = False, kids=None) -> None:
         def have_layout(kids):
             if not kids:
                 self.activate()
@@ -250,7 +272,30 @@ class SNIItem(GObject.Object):
             anchor, own = ((Gdk.Gravity.NORTH_WEST, Gdk.Gravity.SOUTH_WEST) if up else
                            (Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST))
             menu.popup_at_widget(widget, anchor, own, event)
-        self.about_to_show(0, then=lambda: self.fetch_layout(have_layout))
+        if kids is not None:
+            have_layout(kids)
+        else:
+            self.about_to_show(0, then=lambda: self.fetch_layout(have_layout))
+
+    def open_from_menu(self, widget: Gtk.Widget, event=None, up: bool = False) -> None:
+        """Left-click fallback for AppIndicator items without Activate.
+
+        libayatana-appindicator only exports a menu, not Activate.  Run its
+        Open/Show entry directly instead of making the user pick it from the
+        menu; if there is no such entry, show the menu as before.
+        """
+        if not self.menu_path:
+            self.activate()
+            return
+
+        def have(kids):
+            cid = self.find_launch_id(kids or [])
+            if cid is None:
+                self.popup_menu(widget, event, up, kids=kids or [])
+            else:
+                self.menu_event(cid)
+
+        self.about_to_show(0, then=lambda: self.fetch_layout(have))
 
     def run_menu_entry(self, needle: str) -> None:
         """Click the first enabled menu entry whose label contains `needle`."""
