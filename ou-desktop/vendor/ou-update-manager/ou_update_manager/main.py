@@ -7,8 +7,10 @@ import json
 import os
 import sys
 import threading
+import time
 
 from . import APP_ID, APP_NAME, __version__, apply, core, data, report, util
+from .apply_dialog import launch_apply_dialog, refresh_package_lists_gui
 
 
 # --------------------------------------------------------------------------- #
@@ -89,10 +91,11 @@ def cli(argv: list[str]) -> int:
 
     if cli_mode:
         if args.refresh:
-            ok, msg = apply.refresh_package_lists()
+            ok, msg = apply.refresh_package_lists(interactive=True)
             if not ok:
                 util.eprint(f"warning: apt-get update failed: {msg}")
-        result = core.run_check(deep=True, demo=args.demo)
+        result = core.run_check(deep=True, demo=args.demo,
+                                refresh=False if args.refresh else None)
         if args.json:
             print(json.dumps(_result_to_dict(result), indent=2))
         elif args.summary:
@@ -139,6 +142,7 @@ def run_gui(demo: bool = False, start_hidden: bool = False) -> int:
             self.window: UpdateWindow | None = None
             self.tray: Tray | None = None
             self._busy = False
+            self._applying = False
             self._last_signature = None
 
         # -- lifecycle --------------------------------------------------- #
@@ -184,13 +188,20 @@ def run_gui(demo: bool = False, start_hidden: bool = False) -> int:
                     self.window.set_loading(True, "Checking for updates…")
             self.window.show_all()
             self.window.present()
+            # The tray can live for hours while packages are updated outside
+            # this app.  Re-check when the window is opened so an old list does
+            # not keep showing packages that are already installed.
+            if (not self._busy and not self._applying
+                    and (self.result is None
+                         or time.time() - self.result.timestamp > 300)):
+                self.refresh(force=False)
 
         def _on_window_delete(self, *_args):
             self.window.hide()
             return True  # keep running in the tray
 
         def refresh(self, force: bool = False):
-            if self._busy:
+            if self._busy or self._applying:
                 return
             self._busy = True
             if self.tray:
@@ -198,6 +209,25 @@ def run_gui(demo: bool = False, start_hidden: bool = False) -> int:
             if self.window:
                 self.window.set_loading(True)
             threading.Thread(target=self._worker, daemon=True).start()
+
+        def refresh_package_lists(self):
+            """Run apt-get update with GUI password prompt, then refresh."""
+            if self._busy or self._applying:
+                return
+            parent = self.window if self.window else None
+            refresh_package_lists_gui(parent, on_done=self._on_refresh_done)
+
+        def _on_refresh_done(self, ok: bool, msg: str):
+            if ok:
+                util.log(f"Manual apt refresh succeeded: {msg}")
+                if self.tray:
+                    self.tray.notify("Package lists refreshed", "Checking for updates…", "normal")
+            else:
+                util.log(f"Manual apt refresh failed: {msg}")
+                if self.tray:
+                    self.tray.notify("Refresh failed", msg, "normal")
+            # After refresh, do a full check
+            self.refresh(force=True)
 
         def _worker(self):
             result, error = None, ""
@@ -301,13 +331,52 @@ def run_gui(demo: bool = False, start_hidden: bool = False) -> int:
                 self._launch([], all_upgrade=True)
 
         def _launch(self, names: list[str], all_upgrade: bool):
-            ok, msg = apply.launch(names, self.config, all_upgrade=all_upgrade)
-            if ok:
-                self._info("Update started",
-                           "A terminal window is running the upgrade.\n\n"
-                           f"Script: {msg}\n\nWhen it finishes, click Check for updates again.")
-            else:
+            if self._applying:
+                return
+            self._applying = True
+            if self.window:
+                self.window.set_applying(True)
+            if self.tray:
+                self.tray.set_state(None, busy=True, busy_text="Applying updates…")
+
+            def done(returncode: int, script: str):
+                GLib.idle_add(self._apply_finished, returncode, script)
+
+            parent = self.window if self.window else None
+            ok, msg = launch_apply_dialog(parent, names, self.config, all_upgrade=all_upgrade,
+                                          on_done=done)
+            if not ok:
+                self._applying = False
+                if self.window:
+                    self.window.set_applying(False)
+                    self.window.set_loading(False)
+                if self.tray:
+                    self.tray.set_state(self.result)
                 self._info("Could not start the update", msg, error=True)
+            elif self.tray:
+                self.tray.notify(
+                    "Update started",
+                    "Authenticate if prompted. The update list refreshes automatically "
+                    "when the upgrade finishes.", "normal")
+
+        def _apply_finished(self, returncode: int, script: str):
+            self._applying = False
+            if self.window:
+                self.window.set_loading(False)
+            if returncode != 0:
+                self._info(
+                    "Update did not finish cleanly",
+                    f"The upgrade script exited with status {returncode}.\n\n"
+                    f"Logs: {util.LOG_DIR}\nScript: {script}\n\n"
+                    "See the Recovery tab if the system needs repair.",
+                    error=True)
+            elif self.tray:
+                self.tray.notify("Updates installed",
+                                 "Refreshing the update list…", "normal")
+            # Always re-scan: this is what clears packages that were just
+            # installed and makes the tray show the real state immediately.
+            self.refresh(force=True)
+            return False
 
         # -- reports ------------------------------------------------------ #
         def export_report(self):
@@ -358,7 +427,9 @@ def run_gui(demo: bool = False, start_hidden: bool = False) -> int:
             if self.tray and self.tray.status_icon:
                 self.tray.status_icon.set_visible(False)
             self.release()
-            self.quit()
+            # Call the GTK/GApplication implementation, not this override again:
+            # self.quit() here would recurse until Python raises RecursionError.
+            Gtk.Application.quit(self)
 
     app = OUUpdateManagerApp()
     return app.run([sys.argv[0]])

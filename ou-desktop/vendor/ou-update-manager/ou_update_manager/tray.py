@@ -76,6 +76,10 @@ class Tray:
         self.items["check"].connect("activate", lambda *_: self.app.refresh(force=True))
         self.menu.append(self.items["check"])
 
+        self.items["refresh_apt"] = Gtk.MenuItem(label="Refresh package lists (apt-get update)")
+        self.items["refresh_apt"].connect("activate", lambda *_: self.app.refresh_package_lists())
+        self.menu.append(self.items["refresh_apt"])
+
         self.items["safe"] = Gtk.MenuItem(label="Install safe updates")
         self.items["safe"].connect("activate", lambda *_: self.app.apply_safe())
         self.items["safe"].set_sensitive(False)
@@ -119,10 +123,11 @@ class Tray:
             self.status_icon.set_from_file(icon_path(name))
             self.status_icon.set_tooltip_text(tooltip)
 
-    def set_state(self, result: CheckResult | None, busy: bool = False) -> None:
+    def set_state(self, result: CheckResult | None, busy: bool = False,
+                  busy_text: str = "Checking for updates…") -> None:
         if busy:
-            self.header.set_label("Checking for updates…")
-            self._apply_icon("oum-updates", "OU Update Manager — checking…")
+            self.header.set_label(busy_text)
+            self._apply_icon("oum-updates", f"OU Update Manager — {busy_text.rstrip('…')}")
             return
 
         if result is None:
