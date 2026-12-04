@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Capture the whole screen to ~/Pictures without stealing focus.
+
+Popup-safe: a Gdk root-window grab opens no window, so an open Quick
+Panel (or any focus-sensitive popup) stays visible in the shot, unlike
+xfce4-screenshooter whose dialog closes popups first. Bind to a key
+(e.g. Ctrl+Print) and press it while the popup is open.
+
+Usage: ou-screenshot [--delay SECONDS]   (default delay 2)
+"""
+import os
+import sys
+import time
+from datetime import datetime
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk  # noqa: E402
+
+delay = 2.0
+if "--delay" in sys.argv:
+    delay = float(sys.argv[sys.argv.index("--delay") + 1])
+time.sleep(delay)
+root = Gdk.get_default_root_window()
+pb = Gdk.pixbuf_get_from_window(root, 0, 0, root.get_width(), root.get_height())
+pics = os.path.expanduser("~/Pictures")
+os.makedirs(pics, exist_ok=True)
+path = os.path.join(pics, datetime.now().strftime("Screenshot_%Y-%m-%d_%H-%M-%S.png"))
+pb.savev(path, "png", [], [])
+print(path)

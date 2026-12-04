@@ -47,7 +47,7 @@ rm -rf "$LIB/oudesktop"; cp -r "$SRC/oudesktop" "$LIB/"
 find "$LIB" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 rm -rf "$SHARE/data" "$SHARE/wallpapers"; cp -r "$SRC/data" "$SHARE/data"; cp -r "$SRC/wallpapers" "$SHARE/wallpapers"
 rm -f "$SHARE/data/ou-desktop.desktop" "$SHARE/data/ou-settings.desktop"
-for b in ou-session ou-shell ou-settings; do install -m 0755 "$SRC/bin/$b" "$BIN/$b"; done
+for b in ou-session ou-shell ou-settings ou-screenshot; do install -m 0755 "$SRC/bin/$b" "$BIN/$b"; done
 
 sed "s|@PREFIX@|$PREFIX|g" "$SRC/data/ou-settings.desktop" > "$APPS/ou-settings.desktop"
 if [ -n "$XSESS" ]; then

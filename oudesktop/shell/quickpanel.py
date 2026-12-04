@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import time
+from datetime import datetime
 
 import gi
 
@@ -310,7 +312,7 @@ class QuickPanel(Gtk.Window):
             "night": ("Night mode", "moon", None, self._toggle_night),
             "dnd": ("Do not disturb", "bell-off", None, lambda: self.center.set_dnd(not self.center.dnd)),
             "airplane": ("Airplane", "plane", None, svc.toggle_airplane),
-            "screenshot": ("Screenshot", "camera", None, self._screenshot),
+            "screenshot": ("Screenshot", "camera", self._screenshot_with_panel, self._screenshot),
             "lock": ("Lock screen", "lock", None, lambda: (self.close_panel(), util.in_thread(__import__("oudesktop.backends.power", fromlist=["x"]).lock))),
         }
 
@@ -324,7 +326,7 @@ class QuickPanel(Gtk.Window):
             if tid not in defs:
                 continue
             title, icon, page, toggle = defs[tid]
-            tile = Tile(tid, toggle, (lambda p=page: self.show_page(p)) if page else None)
+            tile = Tile(tid, toggle, (lambda p=page: self.show_page(p)) if isinstance(page, str) else page)
             tile.set_size_request(-1, 64)
             self.tiles[tid] = tile
             self.grid.attach(tile, i % 2, i // 2, 1, 1)
@@ -342,6 +344,30 @@ class QuickPanel(Gtk.Window):
                 GLib.timeout_add(350, lambda c=cmd: (util.spawn(c), False)[1])
                 return
         util.log("no screenshot tool found")
+
+    def _screenshot_with_panel(self):
+        # Right-click on the Screenshot tile: capture INCLUDING this panel.
+        # A Gdk root grab never steals focus, so the popup stays open —
+        # unlike xfce4-screenshooter, whose dialog closes the panel first.
+        GLib.timeout_add(600, self._capture_with_panel)
+
+    def _capture_with_panel(self):
+        try:
+            root = Gdk.get_default_root_window()
+            pb = Gdk.pixbuf_get_from_window(root, 0, 0,
+                                            root.get_width(), root.get_height())
+            pics = os.path.join(os.path.expanduser("~"), "Pictures")
+            os.makedirs(pics, exist_ok=True)
+            path = os.path.join(
+                pics, datetime.now().strftime("Screenshot_%Y-%m-%d_%H-%M-%S.png"))
+            pb.savev(path, "png", [], [])
+        except Exception as e:
+            util.log(f"screenshot with panel failed: {e}")
+            return False
+        self.close_panel()
+        if util.have("notify-send"):
+            util.spawn(["notify-send", "Screenshot saved", path])
+        return False
 
     def refresh(self):
         s = self.svc

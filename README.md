@@ -49,7 +49,7 @@ and, for the tiles, `network-manager bluez pulseaudio-utils (or pipewire-pulse) 
 ## Shortcuts (registered on first login, only if the key is free)
 
 `Super+Space` / `Alt+F1` launcher · `Super+A` Quick Panel · `Super+C` calendar · `Super+N` notifications ·
-`Super+D` do-not-disturb · `Super+L` lock · `Super+,` settings.
+`Super+D` do-not-disturb · `Super+L` lock · `Super+,` settings · `Ctrl+Print` popup-safe screenshot to ~/Pictures (right-click the Screenshot tile for the same, panel included).
 From a script: `ou-shell --toggle launcher|quick|calendar|wifi|bluetooth|sound|dnd|lock`, `ou-shell --logout`.
 
 ## Customising
