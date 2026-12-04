@@ -387,7 +387,7 @@ class QuickPanel(Gtk.Window):
         if "tailscale" in t:
             ok = self.svc.net.state.get("tailscale_on", False)
             ip = self.svc.net.state.get("tailscale_ip", "")
-            sub = f"Connected: {ip}" if ok and ip else ("Connected" if ok else "Disconnected")
+            sub = ip if ok and ip else ("Connected" if ok else "Disconnected")
             t["tailscale"].set_state(ok, "Tailscale", sub, "tailscale", True)
 
         self._updating = True
