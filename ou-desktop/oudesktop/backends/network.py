@@ -39,9 +39,14 @@ def snapshot() -> dict:
         return dict(available=True, wifi_present=True, wifi_on=s["wifi_on"],
                     wifi_ssid=s["wifi_ssid"] if s["wifi_on"] else "", wifi_signal=88 if s["wifi_on"] else 0,
                     wifi_dev="wlan0", eth_present=True, eth_state="connected" if s["eth_up"] else "disconnected",
-                    eth_dev="enp3s0", eth_ip="192.168.1.23" if s["eth_up"] else "", eth_conn="Wired" if s["eth_up"] else "")
+                    eth_dev="enp3s0", eth_ip="192.168.1.23" if s["eth_up"] else "", eth_conn="Wired" if s["eth_up"] else "",
+                    ssh_on=s.get("ssh_on", False), tailscale_on=s.get("tailscale_on", False),
+                    tailscale_ip=s.get("tailscale_ip", ""))
     snap = dict(available=False, wifi_present=False, wifi_on=False, wifi_ssid="", wifi_signal=0, wifi_dev="",
-                eth_present=False, eth_state="unavailable", eth_dev="", eth_ip="", eth_conn="")
+                eth_present=False, eth_state="unavailable", eth_dev="", eth_ip="", eth_conn="",
+                ssh_on=False, tailscale_on=False, tailscale_ip="")
+    snap.update(ssh_status())
+    snap.update(tailscale_status())
     if not available():
         return snap
     snap["available"] = True
@@ -133,3 +138,56 @@ def set_eth(dev: str, on: bool) -> None:
 
 def monitor_argv() -> list[str]:
     return ["nmcli", "monitor"]
+
+
+def ssh_status() -> dict:
+    """Check SSH service status."""
+    if util.DEMO:
+        return dict(ssh_on=demo.STATE.get("ssh_on", False))
+    import subprocess
+    try:
+        result = subprocess.run(["systemctl", "is-active", "ssh"],
+                                capture_output=True, text=True, timeout=3)
+        ssh_on = result.returncode == 0 and result.stdout.strip() == "active"
+        return dict(ssh_on=ssh_on)
+    except Exception:
+        return dict(ssh_on=False)
+
+
+def ssh_toggle(on: bool) -> None:
+    """Enable or disable SSH service."""
+    if util.DEMO:
+        demo.STATE["ssh_on"] = on
+        return
+    import subprocess
+    subprocess.run(["systemctl", "start" if on else "stop", "ssh"], timeout=10)
+
+
+def tailscale_status() -> dict:
+    """Check Tailscale connection status."""
+    if util.DEMO:
+        return dict(tailscale_on=demo.STATE.get("tailscale_on", False),
+                    tailscale_ip=demo.STATE.get("tailscale_ip", ""))
+    import subprocess
+    try:
+        result = subprocess.run(["tailscale", "status", "--json"],
+                                capture_output=True, text=True, timeout=5)
+        if result.returncode == 0:
+            import json
+            data = json.loads(result.stdout)
+            running = data.get("BackendState") == "Running"
+            ips = data.get("TailscaleIPs", [])
+            ip = ips[0] if ips else ""
+            return dict(tailscale_on=running, tailscale_ip=ip)
+    except Exception:
+        pass
+    return dict(tailscale_on=False, tailscale_ip="")
+
+
+def tailscale_toggle(on: bool) -> None:
+    """Enable or disable Tailscale."""
+    if util.DEMO:
+        demo.STATE["tailscale_on"] = on
+        return
+    import subprocess
+    subprocess.run(["tailscale", "up" if on else "down"], timeout=10)

@@ -17,6 +17,8 @@ from gi.repository import GLib, GObject  # noqa: E402
 from . import util  # noqa: E402
 from .backends import audio, bluetooth, network, power  # noqa: E402
 
+# SSH/Tailscale are handled through network backend
+
 
 class Domain(GObject.Object):
     __gsignals__ = {"changed": (GObject.SignalFlags.RUN_LAST, None, ())}
@@ -99,7 +101,8 @@ class Services(GObject.Object):
         super().__init__()
         self.net = Domain("net", network.snapshot, 15, dict(available=False, wifi_on=False, wifi_ssid="", wifi_signal=0,
                                                               wifi_present=False, eth_present=False, eth_state="unavailable",
-                                                              eth_dev="", eth_ip="", wifi_dev="", eth_conn=""))
+                                                              eth_dev="", eth_ip="", wifi_dev="", eth_conn="",
+                                                              ssh_on=False, tailscale_on=False, tailscale_ip=""))
         self.bt = Domain("bt", bluetooth.snapshot, 10, dict(available=False, powered=False, connected=0, names=[]))
         self.audio = Domain("audio", audio.snapshot, 20, dict(available=False, volume=0, muted=False, sinks=[], default="",
                                                                  default_desc="", kind="speaker"))
@@ -173,6 +176,14 @@ class Services(GObject.Object):
             self.poke_all()
         self.power.patch(airplane=on)
         util.in_thread(work, done=lambda _: GLib.timeout_add(900, lambda: (self.poke_all(), False)[1]))
+
+    def toggle_ssh(self) -> None:
+        on = not self.net.state["ssh_on"]
+        self._act(self.net, network.ssh_toggle, on, optimistic=dict(ssh_on=on))
+
+    def toggle_tailscale(self) -> None:
+        on = not self.net.state["tailscale_on"]
+        self._act(self.net, network.tailscale_toggle, on, optimistic=dict(tailscale_on=on))
 
     def set_default_sink(self, name: str) -> None:
         self._act(self.audio, audio.set_default, name, delay_ms=300)

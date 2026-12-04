@@ -61,6 +61,9 @@ _BODIES = {
     "shield-warn": '<path d="M12 3l8 3v6c0 5-3.5 8-8 9.5C7.5 20 4 17 4 12V6z"/><path d="M12 8.5v4.5M12 16.2v.1"/>',
     "bolt": '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z" fill="{c}" stroke="none"/>',
     "dots": '<g fill="{c}" stroke="none"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g>',
+    "ssh": '<circle cx="12" cy="12" r="10" fill="none" stroke="{c}" stroke-width="2"/><path d="M8 16h8M12 8v8" stroke="{c}" stroke-width="2" stroke-linecap="round"/>',
+    "tailscale": '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16z" fill="{c}"/>'
+                 '<path d="M9 12l3 3 5-5" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>',
 }
 
 

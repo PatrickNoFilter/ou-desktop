@@ -305,6 +305,8 @@ class QuickPanel(Gtk.Window):
             "lan": ("Ethernet", "ethernet", "lan", svc.toggle_eth),
             "bluetooth": ("Bluetooth", "bluetooth", "bt", svc.toggle_bt),
             "sound": ("Sound", "speaker", "sound", svc.toggle_mute),
+            "ssh": ("SSH", "ssh", None, svc.toggle_ssh),
+            "tailscale": ("Tailscale", "tailscale", None, svc.toggle_tailscale),
             "night": ("Night mode", "moon", None, self._toggle_night),
             "dnd": ("Do not disturb", "bell-off", None, lambda: self.center.set_dnd(not self.center.dnd)),
             "airplane": ("Airplane", "plane", None, svc.toggle_airplane),
@@ -379,6 +381,14 @@ class QuickPanel(Gtk.Window):
             t["screenshot"].set_state(False, "Screenshot", "Capture screen", "camera")
         if "lock" in t:
             t["lock"].set_state(False, "Lock", "Lock screen", "lock")
+        if "ssh" in t:
+            ok = self.svc.net.state.get("ssh_on", False)
+            t["ssh"].set_state(ok, "SSH", "Active" if ok else "Inactive", "ssh", True)
+        if "tailscale" in t:
+            ok = self.svc.net.state.get("tailscale_on", False)
+            ip = self.svc.net.state.get("tailscale_ip", "")
+            sub = f"Connected: {ip}" if ok and ip else ("Connected" if ok else "Disconnected")
+            t["tailscale"].set_state(ok, "Tailscale", sub, "tailscale", True)
 
         self._updating = True
         try:
