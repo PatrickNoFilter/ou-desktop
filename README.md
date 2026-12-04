@@ -14,7 +14,7 @@ It takes its look from the OU Utopia / Canopy City / Canopy City Blue themes and
 | Piece | What it does |
 |---|---|
 | **Panel** | OU menu button, window list (libwnck), system tray, network/Bluetooth/sound/battery icons, clock with unread badge. Top or bottom, reserves screen space. |
-| **Quick Panel** (Android-style) | One panel for **Wi-Fi, Ethernet (LAN), Bluetooth, Sound**, Night mode, Do-not-disturb, Airplane, Screenshot, Lock; brightness + volume sliders; each network/Bluetooth/sound tile opens a detail page (connect to networks with password prompt, pair devices, pick output device); calendar; notification history. |
+| **Quick Panel** (Android-style) | One panel for **Wi-Fi, Ethernet (LAN), Bluetooth, Sound, SSH, Tailscale**, Night mode, Do-not-disturb, Airplane, Screenshot, Lock; brightness + volume sliders; each network/Bluetooth/sound tile opens a detail page (connect to networks with password prompt, pair devices, pick output device); calendar; notification history. |
 | **OU Update Manager in the tray** | A real StatusNotifier tray host, so `ou-update-manager --tray` appears in the panel (with its full menu), and the Quick Panel shows a native **Updates card** (count, risk level, *Open / Check now / Install safe*) fed by that same tray item, so no extra apt checks. Any other AppIndicator app (nm-applet, blueman…) works too. |
 | **Notifications** | A complete `org.freedesktop.Notifications` server: heads-up toasts, actions, urgency, markup, replace-by-id, history in the Quick Panel, DND. |
 | **Dock** | Pinned + running apps, indicators, right-click menus, pin/unpin, *always / intellihide / autohide*, bottom/left/right. |
