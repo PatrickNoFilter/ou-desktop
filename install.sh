@@ -45,6 +45,23 @@ fi
 python3 -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('Wnck','3.0'); import cairo" 2>/dev/null \
   || { echo "Missing Python bindings. Re-run with --deps (Debian/Ubuntu) or install: python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-wnck-3.0" >&2; exit 1; }
 
+# A previously written user-dirs.dirs may point XDG_DESKTOP_DIR at $HOME
+# itself (fresh images ship it that way), so the "desktop" would show the whole
+# home folder as icons.  Fix the value and make sure ~/Desktop exists.
+if [ "$USER_MODE" = 0 ]; then XDG_OWNER="$SUDO_USER"; else XDG_OWNER="$(id -un)"; fi
+if [ -n "$XDG_OWNER" ] && [ "$XDG_OWNER" != "root" ]; then
+  XDG_HOME="$(getent passwd "$XDG_OWNER" | cut -d: -f6)"
+  XDG_DIRS="$XDG_HOME/.config/user-dirs.dirs"
+  if [ -f "$XDG_DIRS" ] && grep -q '^XDG_DESKTOP_DIR="\$HOME/"' "$XDG_DIRS"; then
+    sed -i 's|^XDG_DESKTOP_DIR="\$HOME/"|XDG_DESKTOP_DIR="$HOME/Desktop"|' "$XDG_DIRS"
+    echo "  user-dirs: XDG_DESKTOP_DIR fixed to \$HOME/Desktop in $XDG_DIRS"
+  elif [ ! -f "$XDG_DIRS" ] && command -v xdg-user-dirs-update >/dev/null; then
+    ( cd /tmp && runuser -u "$XDG_OWNER" -- xdg-user-dirs-update >/dev/null 2>&1 || true )
+  fi
+  mkdir -p "$XDG_HOME/Desktop"
+  chown "$XDG_OWNER" "$XDG_HOME/Desktop" 2>/dev/null || true
+fi
+
 echo "Installing OU Desktop into $PREFIX"
 mkdir -p "$LIB" "$SHARE" "$BIN" "$APPS"
 rm -rf "$LIB/oudesktop"; cp -r "$SRC/oudesktop" "$LIB/"

@@ -151,3 +151,25 @@ def human_time(ts: float) -> str:
 
 def markup_escape(text: str) -> str:
     return GLib.markup_escape_text(text or "")
+
+
+def user_dir(kind: str, fallback: str) -> str:
+    """Resolve an XDG user directory, validating the value GLib gives us.
+
+    GLib returns whatever ~/.config/user-dirs.dirs says.  When the file has
+    not been written (a fresh image, a minimal chroot), XDG_DESKTOP_DIR often
+    points at $HOME itself -- so the "desktop" would show the whole home
+    folder as icons.  Reject $HOME and anything that is not an absolute path
+    and use the conventional fallback instead.
+    """
+    names = {"DESKTOP": "DIRECTORY_DESKTOP", "DOCUMENTS": "DIRECTORY_DOCUMENTS",
+             "DOWNLOAD": "DIRECTORY_DOWNLOAD", "PICTURES": "DIRECTORY_PICTURES",
+             "MUSIC": "DIRECTORY_MUSIC", "VIDEOS": "DIRECTORY_VIDEOS"}
+    try:
+        path = GLib.get_user_special_dir(getattr(GLib.UserDirectory, names[kind]))
+    except (KeyError, AttributeError):
+        path = None
+    home = os.path.expanduser("~")
+    if not path or not os.path.isabs(path) or os.path.realpath(path) == os.path.realpath(home):
+        return os.path.expanduser(fallback)
+    return path

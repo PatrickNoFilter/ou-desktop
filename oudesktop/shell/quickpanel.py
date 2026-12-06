@@ -356,7 +356,7 @@ class QuickPanel(Gtk.Window):
             root = Gdk.get_default_root_window()
             pb = Gdk.pixbuf_get_from_window(root, 0, 0,
                                             root.get_width(), root.get_height())
-            pics = os.path.join(os.path.expanduser("~"), "Pictures")
+            pics = util.user_dir("PICTURES", "~/Pictures")
             os.makedirs(pics, exist_ok=True)
             path = os.path.join(
                 pics, datetime.now().strftime("Screenshot_%Y-%m-%d_%H-%M-%S.png"))
