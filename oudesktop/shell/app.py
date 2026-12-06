@@ -30,6 +30,11 @@ SHORTCUTS = {
     "<Super>comma": "ou-settings",
     "<Super>l": "ou-shell --toggle lock",
     "<Super>d": "ou-shell --toggle dnd",
+    "<Alt><Super>1": "ou-tile auto",
+    "<Alt><Super>2": "ou-tile 2",
+    "<Alt><Super>3": "ou-tile 3",
+    "<Alt><Super>4": "ou-tile 4",
+    "<Alt><Super>0": "ou-tile restore",
 }
 
 

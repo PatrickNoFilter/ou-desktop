@@ -13,7 +13,7 @@ gi.require_version("Wnck", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Wnck  # noqa: E402
 
-from .. import icons, util  # noqa: E402
+from .. import icons, tiling, util  # noqa: E402
 from . import common  # noqa: E402
 
 TASK_TYPES = (Wnck.WindowType.NORMAL, Wnck.WindowType.DIALOG, Wnck.WindowType.UTILITY)
@@ -254,6 +254,10 @@ class Panel(Gtk.Window):
         if ev.button == 3:
             m = Gtk.Menu()
             m.get_style_context().add_class("ou-menu")
+            layout = Gtk.MenuItem(label="Window Layout")
+            layout.set_submenu(tiling.layout_menu(self.cfg))
+            m.append(layout)
+            m.append(Gtk.SeparatorMenuItem())
             for label, fn in (("OU Settings", lambda: common.open_settings()),
                               ("Appearance", lambda: common.open_settings("appearance")),
                               ("Panel preferences", lambda: common.open_settings("panel"))):

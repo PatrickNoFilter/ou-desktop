@@ -1,6 +1,7 @@
 """Display-free tests.  Run:  python3 -m unittest discover -s tests -v"""
 import json
 import os
+import pwd
 import sys
 import tempfile
 import time
@@ -13,7 +14,7 @@ import gi  # noqa: E402
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib  # noqa: E402
 
-from oudesktop import theme, util  # noqa: E402
+from oudesktop import autologin, theme, util  # noqa: E402
 from oudesktop.backends import audio, bluetooth, network  # noqa: E402
 from oudesktop.config import DEFAULTS, Config  # noqa: E402
 from oudesktop.notifyd import NotificationCenter, sanitize_markup  # noqa: E402
@@ -250,6 +251,68 @@ class ThemeTests(unittest.TestCase):
         self.assertIn("#ff00aa", theme.build_css(pal, cfg, True))
         cfg.data["appearance"]["accent"] = "red; } * { display:none"                  # junk must not reach the CSS
         self.assertNotIn("display:none", theme.build_css(pal, cfg, True))
+
+
+class AutologinTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.confd = os.path.join(self.tmp, "lightdm.conf.d")
+        os.makedirs(self.confd)
+        self.main = os.path.join(self.tmp, "lightdm.conf")
+        with open(self.main, "w", encoding="utf-8") as fh:
+            fh.write("[Seat:*]\n#autologin-user=\nuser-session=ou-desktop\n")
+        self.dropin = os.path.join(self.confd, "99-ou-autologin.conf")
+        self.user = pwd.getpwuid(os.getuid()).pw_name
+        patches = [
+            mock.patch.object(autologin, "LIGHTDM_DIR", self.tmp),
+            mock.patch.object(autologin, "LIGHTDM_CONFD", self.confd),
+            mock.patch.object(autologin, "LIGHTDM_MAIN", self.main),
+            mock.patch.object(autologin, "LIGHTDM_SHARE_CONFD", os.path.join(self.tmp, "share.d")),
+            mock.patch.object(autologin, "LIGHTDM_DROPIN", self.dropin),
+            mock.patch.object(autologin, "detect", lambda: "lightdm"),
+            mock.patch.object(autologin, "session_available", lambda: True),
+        ]
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_enable_and_disable(self):
+        state = autologin.set_enabled(True, self.user)
+        self.assertTrue(state["enabled"])
+        self.assertTrue(state["managed"])
+        text = open(self.dropin, encoding="utf-8").read()
+        self.assertIn(f"autologin-user={self.user}", text)
+        self.assertIn("autologin-session=ou-desktop", text)
+        state = autologin.set_enabled(False, self.user)
+        self.assertFalse(state["enabled"])
+        self.assertFalse(os.path.exists(self.dropin))
+
+    def test_external_autologin_is_reported(self):
+        with open(os.path.join(self.confd, "50-external.conf"), "w", encoding="utf-8") as fh:
+            fh.write(f"[Seat:*]\nautologin-user={self.user}\n")
+        state = autologin.status(self.user)
+        self.assertTrue(state["enabled"])
+        self.assertFalse(state["managed"])
+        self.assertIn("does not manage", state["note"])
+
+    def test_turning_off_does_not_hide_external_setting(self):
+        with open(os.path.join(self.confd, "50-external.conf"), "w", encoding="utf-8") as fh:
+            fh.write(f"[Seat:*]\nautologin-user={self.user}\n")
+        state = autologin.set_enabled(False, self.user)
+        self.assertTrue(state["enabled"])
+        self.assertTrue(state["warning"])
+
+    def test_rejects_unknown_and_unsafe_user_names(self):
+        for bad in ("no-such-user-xyz", "root\nuid=0", "two words"):
+            with self.assertRaises(autologin.AutologinError):
+                autologin.set_enabled(True, bad)
+
+    def test_does_not_delete_foreign_dropin(self):
+        with open(self.dropin, "w", encoding="utf-8") as fh:
+            fh.write(f"[Seat:*]\nautologin-user={self.user}\n")
+        with self.assertRaises(autologin.AutologinError):
+            autologin.set_enabled(False, self.user)
+        self.assertTrue(os.path.exists(self.dropin))
 
 
 class LatestTests(unittest.TestCase):

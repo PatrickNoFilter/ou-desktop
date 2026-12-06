@@ -11,7 +11,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from .. import theme, util  # noqa: E402
+from .. import theme, tiling, util  # noqa: E402
 from . import common  # noqa: E402
 
 
@@ -252,6 +252,10 @@ class Desktop(Gtk.Window):
             menu.append(mi)
         add("New Folder", self._new_folder)
         add("Open Terminal Here", lambda: util.spawn_shell(f'cd "{self._dir}" && (exo-open --launch TerminalEmulator || x-terminal-emulator || xterm)'))
+        menu.append(Gtk.SeparatorMenuItem())
+        layout = Gtk.MenuItem(label="Window Layout")
+        layout.set_submenu(tiling.layout_menu(self.cfg))
+        menu.append(layout)
         menu.append(Gtk.SeparatorMenuItem())
         add("Change Wallpaper…", lambda: common.open_settings("wallpaper"))
         add("Appearance…", lambda: common.open_settings("appearance"))

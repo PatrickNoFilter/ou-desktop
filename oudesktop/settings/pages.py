@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import configparser
 import glob
+import grp
+import json
 import os
+import pwd
+import shlex
+import shutil
 
 import gi
 
@@ -13,7 +18,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from .. import __version__, theme, util  # noqa: E402
+from .. import __version__, autologin, theme, tiling, util  # noqa: E402
 from ..config import TILE_IDS  # noqa: E402
 from .widgets import Page, combo, entry, info_button, reorder_list, scale, switch  # noqa: E402
 
@@ -23,9 +28,11 @@ PAGE_ORDER = [
     ("panel", "Panel", "preferences-desktop"),
     ("dock", "Dock", "view-app-grid-symbolic"),
     ("desktop", "Desktop Icons", "user-desktop"),
+    ("tiling", "Window Layout", "view-grid-symbolic"),
     ("quick", "Quick Settings", "preferences-system"),
     ("notifications", "Notifications", "preferences-system-notifications"),
     ("windows", "Windows", "preferences-system-windows"),
+    ("account", "Account", "avatar-default"),
     ("startup", "Startup", "system-run"),
     ("about", "About & Health", "help-about"),
 ]
@@ -40,8 +47,8 @@ CLOCK_PRESETS = [("%a %d %b  %H:%M", "Mon 30 Nov  14:32"), ("%H:%M", "14:32"), (
 def build_pages(cfg) -> dict[str, Gtk.Widget]:
     return {
         "appearance": appearance(cfg), "wallpaper": wallpaper(cfg), "panel": panel(cfg), "dock": dock(cfg),
-        "desktop": desktop(cfg), "quick": quick(cfg), "notifications": notifications(cfg),
-        "windows": windows(cfg), "startup": startup(cfg), "about": about(cfg),
+        "desktop": desktop(cfg), "tiling": window_layout(cfg), "quick": quick(cfg), "notifications": notifications(cfg),
+        "windows": windows(cfg), "account": account(cfg), "startup": startup(cfg), "about": about(cfg),
     }
 
 
@@ -236,6 +243,26 @@ def desktop(cfg):
     return p
 
 
+def window_layout(cfg):
+    p = Page("Window Layout",
+             "Tile the windows of the workspace into columns, rows or a grid. "
+             "The same menu is on a right-click of the OU button and of the desktop.")
+    s = p.section("Layout")
+    s.row("Gap between windows", scale(cfg, "tiling.gap", 0, 40, 1, 8), "In pixels, around the outside too.")
+    s.row("Columns on a normal screen", scale(cfg, "tiling.normal_columns", 1, 6, 1, 2), "Used by “Automatic”.")
+    s.row("Columns on a wide screen", scale(cfg, "tiling.wide_columns", 1, 6, 1, 3))
+    s.row("A screen counts as wide from", scale(cfg, "tiling.wide_min_width", 1280, 7680, 80, 2560), "In pixels.")
+    a = p.section("Actions")
+    buttons = Gtk.Box(spacing=8)
+    buttons.pack_start(info_button("Tile now", lambda: util.spawn(tiling.command() + ["auto"])), False, False, 0)
+    buttons.pack_start(info_button("Restore window positions",
+                                   lambda: util.spawn(tiling.command() + ["restore"])), False, False, 0)
+    a.add_widget(buttons)
+    p.box.pack_start(info_button("Register the keyboard shortcuts",
+                                 lambda: util.spawn(["ou-shell", "--setup-defaults"])), False, False, 0)
+    return p
+
+
 def quick(cfg):
     p = Page("Quick Settings", "The Android-style panel that opens from the status icons in the panel.")
     s = p.section("Tiles (tick to show, arrows to reorder)")
@@ -277,6 +304,232 @@ def windows(cfg):
         p.box.pack_start(info_button("More window options…", lambda: util.spawn(["xfwm4-settings"])), False, False, 0)
     if util.have("xfwm4-tweaks-settings"):
         p.box.pack_start(info_button("Window Manager Tweaks…", lambda: util.spawn(["xfwm4-tweaks-settings"])), False, False, 0)
+    return p
+
+
+# ---------------------------------------------------------------------------------------------
+def _account_info() -> dict:
+    try:
+        pw = pwd.getpwuid(os.getuid())
+    except KeyError:
+        name = os.environ.get("USER") or "user"
+        return {"user": name, "name": name, "admin": False}
+    groups = set()
+    for gid in os.getgroups():
+        try:
+            groups.add(grp.getgrgid(gid).gr_name)
+        except KeyError:
+            pass
+    return {
+        "user": pw.pw_name,
+        "name": pw.pw_gecos.split(",")[0].strip() or pw.pw_name,
+        "admin": bool(groups & {"sudo", "admin", "wheel"}),
+    }
+
+
+def _value_label(text: str) -> Gtk.Label:
+    label = Gtk.Label(label=text, xalign=1)
+    label.set_selectable(True)
+    return label
+
+
+def _avatar_image(user: str, size: int = 72) -> Gtk.Image:
+    for path in (os.path.expanduser("~/.face"), f"/var/lib/AccountsService/icons/{user}"):
+        try:
+            if os.path.isfile(path):
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
+                return Gtk.Image.new_from_pixbuf(pixbuf)
+        except GLib.Error:
+            pass
+    image = Gtk.Image.new_from_icon_name("avatar-default", Gtk.IconSize.DIALOG)
+    image.set_pixel_size(size)
+    return image
+
+
+def _open_in_terminal(command: str) -> bool:
+    payload = "sh -c " + shlex.quote(command + "; printf '\\nPress Enter to close…'; read _")
+    terminals = (
+        ("xfce4-terminal", ["-e", payload]),
+        ("x-terminal-emulator", ["-e", payload]),
+        ("gnome-terminal", ["--", "sh", "-c", command + "; printf '\\nPress Enter to close…'; read _"]),
+        ("konsole", ["-e", "sh", "-c", command + "; printf '\\nPress Enter to close…'; read _"]),
+        ("xterm", ["-e", payload]),
+    )
+    for name, args in terminals:
+        if shutil.which(name):
+            return util.spawn([name] + args)
+    return False
+
+
+def _autologin_helper() -> str:
+    found = shutil.which("ou-autologin")
+    if found:
+        return found
+    candidate = os.path.join(util.ROOT_DIR, "bin", "ou-autologin")
+    return candidate if os.path.isfile(candidate) else ""
+
+
+def _apply_autologin(enabled: bool) -> dict:
+    if util.NESTED:
+        return {"error": "Not available in the nested preview."}
+    helper = _autologin_helper()
+    if not helper:
+        return {"error": "ou-autologin is not installed. Re-run install.sh."}
+    argv = [helper, "on" if enabled else "off"]
+    if os.geteuid() != 0:
+        pkexec = shutil.which("pkexec")
+        if not pkexec:
+            return {"error": "pkexec (PolicyKit) is not installed."}
+        try:
+            if os.stat(helper).st_uid != 0:
+                return {"error": f"{helper} is not installed system-wide. "
+                                 "Run “sudo ./install.sh” and reopen Settings."}
+        except OSError as exc:
+            return {"error": f"Cannot inspect {helper}: {exc}"}
+        argv.insert(0, pkexec)
+    proc = util.run(argv, timeout=180)
+    lines = [line for line in (proc.stdout or "").splitlines() if line.strip()]
+    reply = {}
+    if lines:
+        try:
+            reply = json.loads(lines[-1])
+        except ValueError:
+            reply = {}
+    if proc.returncode != 0:
+        detail = (proc.stderr or "").strip() or (reply.get("error") if isinstance(reply, dict) else "")
+        return {"error": detail or "The change could not be applied."}
+    return reply if isinstance(reply, dict) else {"error": "Unexpected reply from ou-autologin."}
+
+
+def _autologin_note(state: dict) -> str:
+    if state.get("note"):
+        return state["note"]
+    if not state.get("supported"):
+        return "Automatic login needs LightDM, the OU Linux login screen."
+    if state.get("warning"):
+        return state["warning"]
+    if state.get("enabled"):
+        return (f"On. This computer signs in as “{state.get('user', 'you')}” without asking "
+                "for a password. The lock screen still requires it.")
+    return "Off. The login screen asks for your password."
+
+
+def _confirm_autologin(parent, user: str) -> bool:
+    dlg = Gtk.MessageDialog(transient_for=parent.get_toplevel(), modal=True,
+                            message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.NONE,
+                            text="Turn on automatic login?")
+    dlg.format_secondary_text(
+        f"This computer will sign in as “{user}” without asking for a password. "
+        "Anyone who can start it can use your files and accounts. "
+        "The lock screen still asks for your password.")
+    dlg.add_button("Cancel", Gtk.ResponseType.CANCEL)
+    dlg.add_button("Turn on", Gtk.ResponseType.OK)
+    dlg.set_default_response(Gtk.ResponseType.CANCEL)
+    answer = dlg.run()
+    dlg.destroy()
+    return answer == Gtk.ResponseType.OK
+
+
+def _show_error(parent, text: str, title: str = "Could not change automatic login") -> None:
+    dlg = Gtk.MessageDialog(transient_for=parent.get_toplevel(), modal=True,
+                            message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
+                            text=title)
+    dlg.format_secondary_text(text)
+    dlg.run()
+    dlg.destroy()
+
+
+def _change_password(parent) -> None:
+    if not _open_in_terminal("passwd"):
+        _show_error(parent, "No terminal emulator was found (install xfce4-terminal or xterm).",
+                    "Could not open the password tool")
+
+
+def account(cfg):
+    p = Page("Account", "Your user account and how you sign in to OU Desktop.")
+    info = _account_info()
+    state = autologin.status(info["user"])
+    if util.NESTED:
+        state = dict(state, supported=False, note="Not available in the nested preview.")
+
+    head = Gtk.Box(spacing=16)
+    head.pack_start(_avatar_image(info["user"]), False, False, 0)
+    col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    name = Gtk.Label(xalign=0)
+    name.set_markup(f"<span size='x-large' weight='bold'>{GLib.markup_escape_text(info['name'])}</span>")
+    col.pack_start(name, False, False, 0)
+    sub = Gtk.Label(xalign=0,
+                    label=f"{info['user']} · {'Administrator' if info['admin'] else 'Standard user'} · {os.uname().nodename}")
+    sub.get_style_context().add_class("dim-label")
+    col.pack_start(sub, False, False, 0)
+    head.pack_start(col, True, True, 0)
+    p.box.pack_start(head, False, False, 0)
+
+    s = p.section("Account")
+    s.row("Username", _value_label(info["user"]))
+    s.row("Account type", _value_label("Administrator" if info["admin"] else "Standard user"),
+          "Administrators can install software and change system settings.")
+    s.row("Computer name", _value_label(os.uname().nodename))
+    if util.NESTED:
+        s.row("Password", _value_label("Not available in the nested preview"))
+    else:
+        s.row("Password", info_button("Change password…", lambda: _change_password(p)),
+              "Opens passwd in a terminal. Your current password is required.")
+
+    s2 = p.section("Sign in")
+    sw = Gtk.Switch()
+    sw.set_active(bool(state.get("enabled")))
+    if not state.get("supported"):
+        sw.set_sensitive(False)
+    s2.row("Log in automatically", sw,
+           "Skip the LightDM login screen and sign in to OU Desktop as this user.")
+    dm_label = {"lightdm": "LightDM"}.get(state.get("dm", ""), state.get("dm") or "Not detected")
+    s2.row("Login manager", _value_label(dm_label),
+           "Automatic login is stored in /etc/lightdm/lightdm.conf.d/99-ou-autologin.conf."
+           if state.get("supported") else "OU Settings can only change LightDM automatic login.")
+
+    note = Gtk.Label(xalign=0)
+    note.set_line_wrap(True)
+    note.set_max_width_chars(78)
+    note.get_style_context().add_class("dim-label")
+    note.set_text(_autologin_note(state))
+    p.box.pack_start(note, False, False, 0)
+
+    guard = {"busy": False}
+
+    def refresh_note():
+        note.set_text(_autologin_note(state))
+
+    def done(reply):
+        guard["busy"] = True
+        try:
+            sw.set_sensitive(bool(state.get("supported")))
+            if not isinstance(reply, dict) or reply.get("error"):
+                _show_error(p, (reply or {}).get("error", "The change could not be applied."))
+                sw.set_active(bool(state.get("enabled")))
+                refresh_note()
+                return
+            state.update(reply)
+            sw.set_active(bool(state.get("enabled")))
+            refresh_note()
+        finally:
+            guard["busy"] = False
+
+    def toggled(widget, _param):
+        if guard["busy"]:
+            return
+        enable = widget.get_active()
+        if enable and not _confirm_autologin(p, info["user"]):
+            guard["busy"] = True
+            widget.set_active(False)
+            guard["busy"] = False
+            return
+        guard["busy"] = True
+        widget.set_sensitive(False)
+        note.set_text("Applying…")
+        util.in_thread(_apply_autologin, enable, done=done)
+
+    sw.connect("notify::active", toggled)
     return p
 
 

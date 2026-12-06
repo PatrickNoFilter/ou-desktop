@@ -93,6 +93,12 @@ DEFAULTS = {
         "apply_xfwm_theme": True,
         "compositing": True,
     },
+    "tiling": {
+        "gap": 8,                      # pixels between tiled windows, and around them
+        "normal_columns": 2,           # columns "Automatic" uses on a normal screen
+        "wide_columns": 3,             # … and on a wide one
+        "wide_min_width": 2560,        # pixels from which a screen counts as wide
+    },
     "launcher": {
         "usage": {},
         "columns": 7,
