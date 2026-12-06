@@ -61,6 +61,42 @@ class HelperTests(unittest.TestCase):
             with self.assertRaises(accounts.AccountError):
                 account_actions.set_display_name(bad)
 
+    def test_face_is_copied_with_backup_and_removed(self):
+        tmp = tempfile.mkdtemp()
+        icons, home = os.path.join(tmp, "icons"), os.path.join(tmp, "home")
+        os.makedirs(home)
+        user = pwd.getpwuid(os.getuid()).pw_name
+        source = os.path.join(tmp, "new.png")
+        with open(source, "wb") as fh:
+            fh.write(png_bytes())
+        with open(os.path.join(home, ".face"), "wb") as fh:
+            fh.write(b"old face")
+        real = pwd.getpwnam
+
+        def fake_passwd(name):
+            pw = real(name)
+            return pwd.struct_passwd((pw.pw_name, pw.pw_passwd, pw.pw_uid, pw.pw_gid,
+                                      pw.pw_gecos, home, pw.pw_shell))
+
+        with mock.patch.object(accounts, "ACCOUNTS_ICONS", icons), \
+             mock.patch.object(pwd, "getpwnam", fake_passwd):
+            account_actions.set_face(source)
+            with open(os.path.join(icons, user), "rb") as fh:
+                self.assertEqual(fh.read(), open(source, "rb").read())
+            with open(os.path.join(home, ".face"), "rb") as fh:
+                self.assertEqual(fh.read(), open(source, "rb").read())
+            self.assertTrue(os.path.exists(os.path.join(home, ".face.ou-account.bak")))
+            account_actions.clear_face()
+            self.assertFalse(os.path.exists(os.path.join(icons, user)))
+
+    def test_face_rejects_a_jpeg(self):
+        tmp = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False)
+        tmp.write(b"\xff\xd8\xff\xe0" + b"\x00" * 64)
+        tmp.close()
+        self.addCleanup(os.unlink, tmp.name)
+        with self.assertRaises(accounts.AccountError):
+            account_actions.set_face(tmp.name)
+
     def test_switch_writes_accounts_service_without_losing_other_keys(self):
         tmp = tempfile.mkdtemp()
         user = pwd.getpwuid(os.getuid()).pw_name

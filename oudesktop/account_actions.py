@@ -80,13 +80,14 @@ def set_face(src: str) -> dict:
     src = os.path.realpath(src or "")
     if not os.path.isfile(src):
         raise AccountError(f"No such file: {src}")
-    accounts._png_ok(src)
+    _png_ok(src)
     try:
         pw = pwd.getpwnam(user)
     except KeyError as exc:
         raise AccountError(f"Unknown user: {user}") from exc
 
     os.makedirs(accounts.ACCOUNTS_ICONS, exist_ok=True)
+    os.chmod(accounts.ACCOUNTS_ICONS, 0o755)        # the greeter runs as its own user
     target = os.path.join(accounts.ACCOUNTS_ICONS, user)
     accounts._backup(target)
     folder = os.path.dirname(target)
@@ -95,7 +96,10 @@ def set_face(src: str) -> dict:
         with os.fdopen(fd, "wb") as fh, open(src, "rb") as source:
             shutil.copyfileobj(source, fh)
         os.chmod(tmp, 0o644)
-        os.chown(tmp, 0, 0)
+        try:
+            os.chown(tmp, 0, 0)
+        except PermissionError:              # only root can hand the file to root
+            pass
         os.replace(tmp, target)
     finally:
         if os.path.exists(tmp):
