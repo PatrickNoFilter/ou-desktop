@@ -85,13 +85,22 @@ class Desktop(Gtk.Window):
         self.get_screen().connect("monitors-changed", lambda *_: self.apply_config())
         self.cfg.connect("changed", lambda _c, s: s in ("desktop", "wallpaper", "panel", "appearance") and self.apply_config())
         self.shell.appearance.connect("theme-changed", lambda *_: self.apply_config())
-        self._dir = os.path.expanduser(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP) or "~/Desktop")
-        self._mon = None
-        if os.path.isdir(self._dir):
-            self._mon = Gio.File.new_for_path(self._dir).monitor_directory(Gio.FileMonitorFlags.NONE, None)
-            self._mon.connect("changed", lambda *_: self._queue_icons())
-        self._icons_id = 0
+        self._dir, self._mon, self._icons_id = None, None, 0
         self.apply_config()
+
+    def _desktop_dir(self) -> str:
+        # user_dir() rejects a $HOME XDG_DESKTOP_DIR (the value a fresh image
+        # leaves behind), so the desktop really is ~/Desktop, not the home folder.
+        return util.user_dir("DESKTOP", "~/Desktop")
+
+    def _watch_dir(self, path: str):
+        if self._mon is not None:
+            self._mon.cancel()
+            self._mon = None
+        self._dir = path
+        if os.path.isdir(path):
+            self._mon = Gio.File.new_for_path(path).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            self._mon.connect("changed", lambda *_: self._queue_icons())
 
     # -- wallpaper ----------------------------------------------------------------------
     def wallpaper_path(self) -> str:
@@ -153,6 +162,10 @@ class Desktop(Gtk.Window):
 
     # -- layout ----------------------------------------------------------------------------
     def apply_config(self):
+        # re-resolve every time: the XDG dir may have been fixed after startup
+        path = self._desktop_dir()
+        if path != self._dir:
+            self._watch_dir(path)
         g = common.geometry()
         self.set_default_size(g.width, g.height)
         self.resize(g.width, g.height)
