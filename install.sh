@@ -109,6 +109,7 @@ if [ "$OUCLIP" = 1 ]; then
       OUCLIP_BUILD="${TMPDIR:-/tmp}/ouclip-build-$$"
       trap 'rm -rf "$OUCLIP_BUILD"' EXIT
       mkdir -p "$OUCLIP_BUILD"
+      chown "${OWNER:-root}:${OWNER:-root}" "$OUCLIP_BUILD" 2>/dev/null || true
       cd "$OUCLIP_BUILD"
       if [ -n "$OWNER" ]; then BUILD_AS=(sudo -u "$OWNER" -H); else BUILD_AS=(); fi
       "${BUILD_AS[@]}" cmake -DCMAKE_INSTALL_PREFIX="$PREFIX" \
