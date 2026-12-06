@@ -1,0 +1,39 @@
+diff --git a/src/ouclip.qrc b/src/ouclip.qrc
+index 80995044..13af3aac 100644
+--- a/src/ouclip.qrc
++++ b/src/ouclip.qrc
+@@ -8,6 +8,6 @@
+         <file alias="images/tab_remove">images/tab_remove.svg</file>
+         <file alias="images/logo.png">images/icon_512x512.png</file>
+         <file>images/fontawesome.ttf</file>
+-        <file alias="knotifications6/ouclip.notifyrc">knotifications5/copyq.notifyrc</file>
++        <file alias="knotifications6/ouclip.notifyrc">knotifications5/ouclip.notifyrc</file>
+     </qresource>
+ </RCC>
+\ No newline at end of file
+diff --git a/src/platform/x11/x11platform.cpp b/src/platform/x11/x11platform.cpp
+index 434e4040..45f39274 100644
+--- a/src/platform/x11/x11platform.cpp
++++ b/src/platform/x11/x11platform.cpp
+@@ -70,7 +70,7 @@ int copyq_xio_errhandler(Display *display)
+ }
+ #endif
+ 
+-#ifdef COPYQ_DESKTOP_FILE
++#if defined(COPYQ_DESKTOP_FILE) || defined(OUCLIP_DESKTOP_FILE)
+ QString getDesktopFilename()
+ {
+     const QString configDir = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
+diff --git a/src/platform/x11/x11platformclipboard.cpp b/src/platform/x11/x11platformclipboard.cpp
+index 0412eb34..428da88b 100644
+--- a/src/platform/x11/x11platformclipboard.cpp
++++ b/src/platform/x11/x11platformclipboard.cpp
+@@ -341,7 +341,7 @@ void X11PlatformClipboard::updateClipboardData(X11PlatformClipboard::ClipboardDa
+     clipboardData->newData = cloneData(data, clipboardData->formats);
+     if (isDataSecret)
+         clipboardData->newData[mimeSecret] = QByteArrayLiteral("1");
+-    clipboardData->cloningData = false.
++    clipboardData->cloningData = false;
+ 
+     if (data.isExpired()) {
+         m_timerCheckAgain.start(0);

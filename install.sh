@@ -97,6 +97,12 @@ if [ "$OUCLIP" = 1 ]; then
     fi
     
     if [ -f "$OUCLIP_SRC/CMakeLists.txt" ]; then
+      # Upstream fixes without which the vendored tree does not compile (see
+      # patches/ouclip-oulinux.patch): the desktop-file guard, a stray "." in a
+      # statement, and the notifyrc resource path.
+      if [ -f "$SRC/patches/ouclip-oulinux.patch" ]; then
+        git -C "$OUCLIP_SRC" apply --whitespace=nowarn "$SRC/patches/ouclip-oulinux.patch" 2>/dev/null || true
+      fi
       rm -rf "$OUCLIP_BUILD"
       # Build outside the checkout so the vendored source stays untouched and
       # never ends up root-owned.
