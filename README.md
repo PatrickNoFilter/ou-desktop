@@ -16,6 +16,7 @@ It takes its look from the OU Utopia / Canopy City / Canopy City Blue themes and
 | **Panel** | OU menu button, window list (libwnck), system tray, network/Bluetooth/sound/battery icons, clock with unread badge. Top or bottom, reserves screen space. |
 | **Quick Panel** (Android-style) | One panel for **Wi-Fi, Ethernet (LAN), Bluetooth, Sound, SSH, Tailscale**, Night mode, Do-not-disturb, Airplane, Screenshot, Lock; brightness + volume sliders; each network/Bluetooth/sound tile opens a detail page (connect to networks with password prompt, pair devices, pick output device); calendar; notification history. |
 | **OU Update Manager in the tray** | A real StatusNotifier tray host, so `ou-update-manager --tray` appears in the panel (with its full menu), and the Quick Panel shows a native **Updates card** (count, risk level, *Open / Check now / Install safe*) fed by that same tray item, so no extra apt checks. Any other AppIndicator app (nm-applet, blueman…) works too. |
+| **OuClip clipboard manager** | `ouclip` — a dedicated clipboard history manager integrated into the tray. Stores text, HTML, images, and files. Press `Super+V` for the paste menu, `Super+Shift+V` for full history, `Ctrl+Alt+V` for quick paste. Search, pin, tag, and organize clipboard items. Theme-sync with OU Desktop. |
 | **Notifications** | A complete `org.freedesktop.Notifications` server: heads-up toasts, actions, urgency, markup, replace-by-id, history in the Quick Panel, DND. |
 | **Dock** | Pinned + running apps, indicators, right-click menus, pin/unpin, *always / intellihide / autohide*, bottom/left/right. |
 | **Window layout** | Tiles the windows of the workspace into 2–4 columns, 2–3 rows or a 2×2–4×2 grid, with a gap and the original positions kept for *Restore*. Menu on the OU button and on the desktop, or `Super+Alt+2/3/4`, `Super+Alt+1` automatic, `Super+Alt+0` restore.  `4` is a 2×2 quad when windows fit, otherwise 4 columns, then 2 columns. |
@@ -37,14 +38,16 @@ The nested mode never touches your real XFCE, GTK, xfconf or systemd settings.
 ## Install
 
 ```bash
-sudo ./install.sh --deps            # Debian/Ubuntu: installs dependencies, themes, session entry
+sudo ./install.sh --deps            # Debian/Ubuntu: installs dependencies, themes, session entry, OuClip
 # or without root:  ./install.sh --user
+# without OuClip: sudo ./install.sh --deps --no-ouclip
 ```
 Log out and choose **OU Desktop** on the login screen. Your XFCE session is not modified; pick it again whenever you like.
-`sudo ./uninstall.sh [--themes]` removes it (settings in `~/.config/ou-desktop` are kept).
+`sudo ./uninstall.sh [--themes] [--no-ouclip]` removes it (settings in `~/.config/ou-desktop` are kept).
 
 Dependencies: `python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-wnck-3.0 xfwm4 xfce4-settings x11-utils`
 and, for the tiles, `network-manager bluez pulseaudio-utils (or pipewire-pulse) rfkill brightnessctl`.
+OuClip build: `qt6-base-dev qt6-base-private-dev qt6-tools-dev libqt6svg6-dev libqca-qt6-dev qtkeychain-qt6-dev libxtst-dev libxfixes-dev cmake ninja-build`.
 `ou-settings` → *About & Health* shows what is missing; each tile degrades to "Unavailable" instead of failing.
 
 ## Automatic login
@@ -60,6 +63,7 @@ override. It only applies to the user who authenticated to PolicyKit.
 `Super+Space` / `Alt+F1` launcher · `Super+A` Quick Panel · `Super+C` calendar · `Super+N` notifications ·
 `Super+D` do-not-disturb · `Super+L` lock · `Super+,` settings · `Ctrl+Print` popup-safe screenshot to ~/Pictures (right-click the Screenshot tile for the same, panel included).
 `Super+Alt+1` automatic · `Super+Alt+2/3/4` columns · `Super+Alt+0` restore
+**OuClip:** `Super+V` paste menu · `Super+Shift+V` clipboard history · `Ctrl+Alt+V` quick paste
 From a script: `ou-shell --toggle launcher|quick|calendar|wifi|bluetooth|sound|dnd|lock`, `ou-shell --logout`.
 From a script: `ou-tile auto|2|3|4|rows-2|rows-3|grid-2x2|grid-3x2|grid-4x2|restore`, `ou-tile status` prints the layout of the workspace as JSON.  `4` means a 2×2 quad when windows fit, otherwise 4 columns, then 2 columns.
 
@@ -78,7 +82,7 @@ oudesktop/            config.py theme.py icons.py services.py notifyd.py sni.py 
   settings/           OU Settings app
 bin/                  ou-session ou-shell ou-settings ou-autologin
 themes/ wallpapers/   your three themes, installed by install.sh
-vendor/               ou-update-manager (installed only if missing)
+vendor/               ou-update-manager (installed only if missing), ou-clip (clipboard manager, built from source)
 tests/                python3 -m unittest discover -s tests
 ```
 

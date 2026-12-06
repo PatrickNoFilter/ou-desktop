@@ -2,15 +2,15 @@
 # Install OU Desktop.
 #   sudo ./install.sh            system-wide (/usr/local) + login-screen session entry
 #   ./install.sh --user          into ~/.local (no login entry; try with scripts/try-nested.sh)
-# Options: --deps  install dependencies with apt   --no-themes   --no-update-manager   --prefix DIR
+# Options: --deps  install dependencies with apt   --no-themes   --no-update-manager   --no-ouclip   --prefix DIR
 set -euo pipefail
 
 SRC="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
-USER_MODE=0; DEPS=0; THEMES=1; UPDMGR=1; PREFIX=""
+USER_MODE=0; DEPS=0; THEMES=1; UPDMGR=1; OUCLIP=1; PREFIX=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --user) USER_MODE=1;; --deps) DEPS=1;; --no-themes) THEMES=0;; --no-update-manager) UPDMGR=0;;
-    --prefix) PREFIX="$2"; shift;;
+    --no-ouclip) OUCLIP=0;; --prefix) PREFIX="$2"; shift;;
     -h|--help) sed -n 2,6p "$0"; exit 0;;
     *) echo "unknown option: $1" >&2; exit 2;;
   esac; shift
@@ -28,9 +28,12 @@ else
 fi
 LIB="$PREFIX/lib/ou-desktop"; SHARE="$PREFIX/share/ou-desktop"; BIN="$PREFIX/bin"; APPS="$PREFIX/share/applications"
 
+# Add OuClip build dependencies
 DEB_PKGS="python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-wnck-3.0 gir1.2-gdkpixbuf-2.0 librsvg2-common
  xfwm4 xfce4-settings xfconf x11-utils x11-xserver-utils network-manager bluez pulseaudio-utils rfkill brightnessctl
- libnotify-bin gir1.2-ayatanaappindicator3-0.1 policykit-1-gnome light-locker adwaita-icon-theme dbus-user-session"
+ libnotify-bin gir1.2-ayatanaappindicator3-0.1 policykit-1-gnome light-locker adwaita-icon-theme dbus-user-session
+ qt6-base-dev qt6-base-private-dev qt6-tools-dev qt6-l10n-tools libqt6svg6-dev libqca-qt6-dev qtkeychain-qt6-dev
+ libxtst-dev libxfixes-dev extra-cmake-modules ninja-build cmake pkg-config build-essential"
 if [ "$DEPS" = 1 ]; then
   if command -v apt-get >/dev/null && [ "$(id -u)" = 0 ]; then
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y $DEB_PKGS
@@ -67,6 +70,48 @@ if [ "$THEMES" = 1 ]; then
   done
 fi
 
+# Build and install OuClip (clipboard manager for OU Desktop)
+if [ "$OUCLIP" = 1 ]; then
+  echo "Building OuClip (clipboard manager for OU Desktop)..."
+  OUCLIP_SRC="$SRC/vendor/ou-clip"
+  OUCLIP_BUILD="$OUCLIP_SRC/build"
+  
+  if [ -d "$OUCLIP_SRC" ]; then
+    # Initialize submodule if needed
+    if [ ! -f "$OUCLIP_SRC/CMakeLists.txt" ]; then
+      git submodule update --init --recursive "$OUCLIP_SRC" 2>/dev/null || true
+    fi
+    
+    if [ -f "$OUCLIP_SRC/CMakeLists.txt" ]; then
+      rm -rf "$OUCLIP_BUILD"
+      mkdir -p "$OUCLIP_BUILD"
+      cd "$OUCLIP_BUILD"
+      cmake -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DWITH_WAYLAND=OFF \
+            -DWITH_GNOME_CLIPBOARD_EXTENSION=OFF \
+            -DWITH_APPIMAGE=OFF \
+            -DWITH_PLUGINS=ON \
+            -DWITH_QCA_ENCRYPTION=ON \
+            -DWITH_KEYCHAIN=ON \
+            -DWITH_AUDIO=ON \
+            ..
+      cmake --build . --parallel "$(nproc)"
+      cmake --install .
+      echo "  OuClip installed to $PREFIX/bin/ouclip"
+    else
+      echo "WARNING: OuClip source not found, skipping OuClip build"
+    fi
+  else
+    echo "WARNING: OuClip submodule not found, skipping OuClip build"
+  fi
+  
+  # Install autostart entry for OuClip (XDG autostart for OU Desktop session)
+  mkdir -p "$SHARE/autostart"
+  sed "s|\${ICON_NAME}|ouclip|g" "$SRC/vendor/ou-clip/shared/org.ouclip.OuClip.desktop.in" > "$SHARE/autostart/org.ouclip.OuClip.desktop"
+  echo "  OuClip autostart entry installed"
+fi
+
 if [ "$UPDMGR" = 1 ] && ! command -v ou-update-manager >/dev/null && [ ! -x "$HOME/.local/bin/ou-update-manager" ]; then
   if [ "$USER_MODE" = 1 ]; then
     bash "$SRC/vendor/ou-update-manager/install.sh"
@@ -85,4 +130,5 @@ Done.
   Use it for real     :  log out, pick “OU Desktop” on the login screen  (your XFCE session stays untouched)
   Customise           :  ou-settings
   Shortcuts (first login): Super+Space launcher · Super+A quick panel · Super+C calendar · Super+D do-not-disturb
+  OuClip shortcuts    :  Super+V (paste menu) · Super+Shift+V (history) · Ctrl+Alt+V (quick paste)
 MSG
