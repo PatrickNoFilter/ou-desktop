@@ -33,7 +33,8 @@ DEB_PKGS="python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-wnck-3.0 gir
  xfwm4 xfce4-settings xfconf x11-utils x11-xserver-utils network-manager bluez pulseaudio-utils rfkill brightnessctl
  libnotify-bin gir1.2-ayatanaappindicator3-0.1 policykit-1-gnome light-locker adwaita-icon-theme dbus-user-session
  qt6-base-dev qt6-base-private-dev qt6-tools-dev qt6-l10n-tools libqt6svg6-dev libqca-qt6-dev qtkeychain-qt6-dev
- libxtst-dev libxfixes-dev extra-cmake-modules ninja-build cmake pkg-config build-essential"
+ libxtst-dev libxfixes-dev extra-cmake-modules ninja-build cmake pkg-config build-essential
+ libkf6notifications-dev libkf6statusnotifieritem-dev libminiaudio-dev qt6-declarative-dev"
 if [ "$DEPS" = 1 ]; then
   if command -v apt-get >/dev/null && [ "$(id -u)" = 0 ]; then
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y $DEB_PKGS
@@ -85,6 +86,9 @@ if [ "$OUCLIP" = 1 ]; then
   echo "Building OuClip (clipboard manager for OU Desktop)..."
   OUCLIP_SRC="$SRC/vendor/ou-clip"
   OUCLIP_BUILD="$OUCLIP_SRC/build"
+  # Build as the repository owner, then install as root: cmake writes into
+  # the source tree, and a root-owned build/ breaks the next plain build.
+  OWNER=""; [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != root ] && OWNER="$SUDO_USER"
   
   if [ -d "$OUCLIP_SRC" ]; then
     # Initialize submodule if needed
@@ -94,9 +98,14 @@ if [ "$OUCLIP" = 1 ]; then
     
     if [ -f "$OUCLIP_SRC/CMakeLists.txt" ]; then
       rm -rf "$OUCLIP_BUILD"
+      # Build outside the checkout so the vendored source stays untouched and
+      # never ends up root-owned.
+      OUCLIP_BUILD="${TMPDIR:-/tmp}/ouclip-build-$$"
+      trap 'rm -rf "$OUCLIP_BUILD"' EXIT
       mkdir -p "$OUCLIP_BUILD"
       cd "$OUCLIP_BUILD"
-      cmake -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+      if [ -n "$OWNER" ]; then BUILD_AS=(sudo -u "$OWNER" -H); else BUILD_AS=(); fi
+      "${BUILD_AS[@]}" cmake -DCMAKE_INSTALL_PREFIX="$PREFIX" \
             -DCMAKE_BUILD_TYPE=Release \
             -DWITH_WAYLAND=OFF \
             -DWITH_GNOME_CLIPBOARD_EXTENSION=OFF \
@@ -105,8 +114,8 @@ if [ "$OUCLIP" = 1 ]; then
             -DWITH_QCA_ENCRYPTION=ON \
             -DWITH_KEYCHAIN=ON \
             -DWITH_AUDIO=ON \
-            ..
-      cmake --build . --parallel "$(nproc)"
+            "$OUCLIP_SRC"
+      "${BUILD_AS[@]}" cmake --build . --parallel "$(nproc)"
       cmake --install .
       echo "  OuClip installed to $PREFIX/bin/ouclip"
     else
