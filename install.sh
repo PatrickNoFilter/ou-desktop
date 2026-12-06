@@ -48,10 +48,20 @@ echo "Installing OU Desktop into $PREFIX"
 mkdir -p "$LIB" "$SHARE" "$BIN" "$APPS"
 rm -rf "$LIB/oudesktop"; cp -r "$SRC/oudesktop" "$LIB/"
 find "$LIB" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+# cp keeps the source modes: make the copied modules readable whatever umask the
+# caller had, or the settings app and the pkexec helpers cannot import them.
+chmod -R a+rX "$LIB/oudesktop"
 rm -rf "$SHARE/data" "$SHARE/wallpapers"; cp -r "$SRC/data" "$SHARE/data"; cp -r "$SRC/wallpapers" "$SHARE/wallpapers"
 rm -f "$SHARE/data/ou-desktop.desktop" "$SHARE/data/ou-settings.desktop"
-for b in ou-session ou-shell ou-settings ou-screenshot ou-autologin ou-tile; do install -m 0755 "$SRC/bin/$b" "$BIN/$b"; done
+for b in ou-session ou-shell ou-settings ou-screenshot ou-autologin ou-account ou-tile; do install -m 0755 "$SRC/bin/$b" "$BIN/$b"; done
 
+# PolicyKit knows /usr/local/bin/ou-account and the account change needs one
+# password prompt.  The helper refuses to run for anyone but the caller.
+if [ "$USER_MODE" = 0 ]; then
+  sed "s|/usr/local/bin/ou-account|$BIN/ou-account|" \
+    "$SRC/data/polkit/org.oulinux.ou-account.policy" > /usr/share/polkit-1/actions/org.oulinux.ou-account.policy
+  chmod 0644 /usr/share/polkit-1/actions/org.oulinux.ou-account.policy
+fi
 sed "s|@PREFIX@|$PREFIX|g" "$SRC/data/ou-settings.desktop" > "$APPS/ou-settings.desktop"
 if [ -n "$XSESS" ]; then
   mkdir -p "$XSESS"; sed "s|@PREFIX@|$PREFIX|g" "$SRC/data/ou-desktop.desktop" > "$XSESS/ou-desktop.desktop"

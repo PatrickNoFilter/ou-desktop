@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import configparser
 import glob
-import grp
 import json
 import os
-import pwd
 import shlex
 import shutil
 
@@ -18,7 +16,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from .. import __version__, autologin, theme, tiling, util  # noqa: E402
+from .. import __version__, accounts, autologin, theme, tiling, util  # noqa: E402
 from ..config import TILE_IDS  # noqa: E402
 from .widgets import Page, combo, entry, info_button, reorder_list, scale, switch  # noqa: E402
 
@@ -308,74 +306,23 @@ def windows(cfg):
 
 
 # ---------------------------------------------------------------------------------------------
-def _account_info() -> dict:
-    try:
-        pw = pwd.getpwuid(os.getuid())
-    except KeyError:
-        name = os.environ.get("USER") or "user"
-        return {"user": name, "name": name, "admin": False}
-    groups = set()
-    for gid in os.getgroups():
-        try:
-            groups.add(grp.getgrgid(gid).gr_name)
-        except KeyError:
-            pass
-    return {
-        "user": pw.pw_name,
-        "name": pw.pw_gecos.split(",")[0].strip() or pw.pw_name,
-        "admin": bool(groups & {"sudo", "admin", "wheel"}),
-    }
-
-
-def _value_label(text: str) -> Gtk.Label:
-    label = Gtk.Label(label=text, xalign=1)
-    label.set_selectable(True)
-    return label
-
-
-def _avatar_image(user: str, size: int = 72) -> Gtk.Image:
-    for path in (os.path.expanduser("~/.face"), f"/var/lib/AccountsService/icons/{user}"):
-        try:
-            if os.path.isfile(path):
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
-                return Gtk.Image.new_from_pixbuf(pixbuf)
-        except GLib.Error:
-            pass
-    image = Gtk.Image.new_from_icon_name("avatar-default", Gtk.IconSize.DIALOG)
-    image.set_pixel_size(size)
-    return image
-
-
-def _open_in_terminal(command: str) -> bool:
-    payload = "sh -c " + shlex.quote(command + "; printf '\\nPress Enter to close…'; read _")
-    terminals = (
-        ("xfce4-terminal", ["-e", payload]),
-        ("x-terminal-emulator", ["-e", payload]),
-        ("gnome-terminal", ["--", "sh", "-c", command + "; printf '\\nPress Enter to close…'; read _"]),
-        ("konsole", ["-e", "sh", "-c", command + "; printf '\\nPress Enter to close…'; read _"]),
-        ("xterm", ["-e", payload]),
-    )
-    for name, args in terminals:
-        if shutil.which(name):
-            return util.spawn([name] + args)
-    return False
-
-
-def _autologin_helper() -> str:
-    found = shutil.which("ou-autologin")
+# Account: the user, the profile picture, the password, and how you get in.
+def _helper(name: str) -> str:
+    found = shutil.which(name)
     if found:
         return found
-    candidate = os.path.join(util.ROOT_DIR, "bin", "ou-autologin")
+    candidate = os.path.join(util.ROOT_DIR, "bin", name)
     return candidate if os.path.isfile(candidate) else ""
 
 
-def _apply_autologin(enabled: bool) -> dict:
+def _run_helper(name: str, *args) -> dict:
+    """Run a privileged helper, through pkexec when we are not root."""
     if util.NESTED:
         return {"error": "Not available in the nested preview."}
-    helper = _autologin_helper()
+    helper = _helper(name)
     if not helper:
-        return {"error": "ou-autologin is not installed. Re-run install.sh."}
-    argv = [helper, "on" if enabled else "off"]
+        return {"error": f"{name} is not installed. Re-run install.sh."}
+    argv = [helper] + [str(a) for a in args]
     if os.geteuid() != 0:
         pkexec = shutil.which("pkexec")
         if not pkexec:
@@ -396,9 +343,84 @@ def _apply_autologin(enabled: bool) -> dict:
         except ValueError:
             reply = {}
     if proc.returncode != 0:
-        detail = (proc.stderr or "").strip() or (reply.get("error") if isinstance(reply, dict) else "")
+        detail = (reply.get("error") if isinstance(reply, dict) else "") or (proc.stderr or "").strip()
         return {"error": detail or "The change could not be applied."}
-    return reply if isinstance(reply, dict) else {"error": "Unexpected reply from ou-autologin."}
+    return reply if isinstance(reply, dict) else {"error": f"Unexpected reply from {name}."}
+
+
+def _value_label(text: str) -> Gtk.Label:
+    label = Gtk.Label(label=text, xalign=1)
+    label.set_selectable(True)
+    return label
+
+
+def _avatar_image(user: str, size: int = 72) -> Gtk.Image:
+    """The face the greeter would show, falling back to the generic avatar."""
+    current = accounts.faces(user)["current"]
+    if current:
+        try:
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(current, size, size, True)
+            return Gtk.Image.new_from_pixbuf(pixbuf)
+        except GLib.Error:
+            pass
+    image = Gtk.Image.new_from_icon_name("avatar-default", Gtk.IconSize.DIALOG)
+    image.set_pixel_size(size)
+    return image
+
+
+def _show_error(parent, text: str, title: str = "Could not change your account") -> None:
+    dlg = Gtk.MessageDialog(transient_for=parent.get_toplevel(), modal=True,
+                            message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
+                            text=title)
+    dlg.format_secondary_text(text)
+    dlg.run()
+    dlg.destroy()
+
+
+def _password_state(info: dict) -> str:
+    if info.get("pw") == "locked (disabled)":
+        return "Locked — no password sign-in"
+    if info.get("pw") == "locked":
+        return "Locked — this account cannot sign in with a password"
+    if info.get("pw") in ("set", "empty"):
+        return "Set"
+    return "Not readable for your user"
+
+
+def _expiry_state(info: dict) -> str:
+    age = info.get("age") or {}
+    expires, days = age.get("expires_days"), age.get("changed_days")
+    if expires is None:
+        return "Unknown (needs administrator rights)"
+    if expires == 0:
+        return "Expires immediately (password already expired)"
+    if expires >= 99999:
+        return "Never expires"
+    if days is None:
+        return f"Valid for {expires} days"
+    left = max(0, expires - days)
+    return f"Expires on {age.get('expires_on', '')} ({left} days left)"
+
+
+def _change_password(parent) -> None:
+    if not _open_in_terminal("passwd"):
+        _show_error(parent, "No terminal emulator was found (install xfce4-terminal or xterm).",
+                    "Could not open the password tool")
+
+
+def _open_in_terminal(command: str) -> bool:
+    payload = "sh -c " + shlex.quote(command + "; printf '\\nPress Enter to close…'; read _")
+    terminals = (
+        ("xfce4-terminal", ["-e", payload]),
+        ("x-terminal-emulator", ["-e", payload]),
+        ("gnome-terminal", ["--", "sh", "-c", command + "; printf '\\nPress Enter to close…'; read _"]),
+        ("konsole", ["-e", "sh", "-c", command + "; printf '\\nPress Enter to close…'; read _"]),
+        ("xterm", ["-e", payload]),
+    )
+    for name, args in terminals:
+        if shutil.which(name):
+            return util.spawn([name] + args)
+    return False
 
 
 def _autologin_note(state: dict) -> str:
@@ -430,63 +452,182 @@ def _confirm_autologin(parent, user: str) -> bool:
     return answer == Gtk.ResponseType.OK
 
 
-def _show_error(parent, text: str, title: str = "Could not change automatic login") -> None:
-    dlg = Gtk.MessageDialog(transient_for=parent.get_toplevel(), modal=True,
-                            message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
-                            text=title)
-    dlg.format_secondary_text(text)
-    dlg.run()
-    dlg.destroy()
-
-
-def _change_password(parent) -> None:
-    if not _open_in_terminal("passwd"):
-        _show_error(parent, "No terminal emulator was found (install xfce4-terminal or xterm).",
-                    "Could not open the password tool")
-
-
 def account(cfg):
-    p = Page("Account", "Your user account and how you sign in to OU Desktop.")
-    info = _account_info()
+    p = Page("Account", "Who you are on this computer, and how you get in.")
+    info = accounts.info()
     state = autologin.status(info["user"])
     if util.NESTED:
         state = dict(state, supported=False, note="Not available in the nested preview.")
 
     head = Gtk.Box(spacing=16)
-    head.pack_start(_avatar_image(info["user"]), False, False, 0)
+    avatar_box = Gtk.Box()
+    avatar_box.pack_start(_avatar_image(info["user"]), False, False, 0)
+    head.pack_start(avatar_box, False, False, 0)
     col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-    name = Gtk.Label(xalign=0)
-    name.set_markup(f"<span size='x-large' weight='bold'>{GLib.markup_escape_text(info['name'])}</span>")
-    col.pack_start(name, False, False, 0)
+    name_label = Gtk.Label(xalign=0)
+    name_label.set_markup(f"<span size='x-large' weight='bold'>"
+                          f"{GLib.markup_escape_text(info['name'])}</span>")
+    col.pack_start(name_label, False, False, 0)
     sub = Gtk.Label(xalign=0,
-                    label=f"{info['user']} · {'Administrator' if info['admin'] else 'Standard user'} · {os.uname().nodename}")
+                    label=f"{info['user']} · {'Administrator' if info['admin'] else 'Standard user'}"
+                          f" · {info['hostname']}")
     sub.get_style_context().add_class("dim-label")
     col.pack_start(sub, False, False, 0)
     head.pack_start(col, True, True, 0)
     p.box.pack_start(head, False, False, 0)
 
-    s = p.section("Account")
-    s.row("Username", _value_label(info["user"]))
-    s.row("Account type", _value_label("Administrator" if info["admin"] else "Standard user"),
-          "Administrators can install software and change system settings.")
-    s.row("Computer name", _value_label(os.uname().nodename))
-    if util.NESTED:
-        s.row("Password", _value_label("Not available in the nested preview"))
-    else:
-        s.row("Password", info_button("Change password…", lambda: _change_password(p)),
-              "Opens passwd in a terminal. Your current password is required.")
+    def refresh_avatar():
+        for child in avatar_box.get_children():
+            child.destroy()
+        avatar_box.pack_start(_avatar_image(info["user"]), False, False, 0)
+        avatar_box.show_all()
 
-    s2 = p.section("Sign in")
+    # --- profile ------------------------------------------------------------------------------
+    prof = p.section("Profile")
+    name_row = Gtk.Box(spacing=8)
+    name_entry = Gtk.Entry()
+    name_entry.set_width_chars(28)
+    name_entry.set_text(info["name"])
+    name_entry.set_placeholder_text("Full name shown on the login screen")
+
+    def save_display_name():
+        text = name_entry.get_text().strip()
+        if not text or not 0 < len(text) <= accounts.GECOS_MAX:
+            _show_error(p, "The name must be between 1 and 128 characters.")
+            return
+        if any(ch in accounts._FORBIDDEN for ch in text):
+            _show_error(p, "The name cannot contain quotes, braces, slashes or control characters.")
+            return
+        result = _run_helper("ou-account", "name", text)
+        if result.get("error"):
+            _show_error(p, result["error"])
+            return
+        info["name"], info["gecos"] = result.get("name", text), result.get("gecos", "")
+        name_label.set_markup(f"<span size='x-large' weight='bold'>"
+                              f"{GLib.markup_escape_text(info['name'])}</span>")
+
+    save_name = info_button("Save", lambda: save_display_name())
+    name_entry.connect("activate", lambda _e: save_display_name())
+    name_row.pack_start(name_entry, True, True, 0)
+    name_row.pack_start(save_name, False, False, 0)
+    prof.row("Display name", name_row,
+             "Shown on the login screen, in the panel menu and in Settings.")
+    prof.row("Username", _value_label(info["user"]), "This is the name used on the command line.")
+    prof.row("Account type", _value_label("Administrator" if info["admin"] else "Standard user"),
+             "Administrators can install software and change system settings.")
+    prof.row("Computer name", _value_label(info["hostname"]))
+
+    def choose_picture():
+        dlg = Gtk.FileChooserDialog(title="Choose a profile picture",
+                                    action=Gtk.FileChooserAction.OPEN)
+        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Use picture", Gtk.ResponseType.OK)
+        flt = Gtk.FileFilter()
+        flt.set_name("PNG images")
+        flt.add_mime_type("image/png")
+        flt.add_pattern("*.png")
+        dlg.add_filter(flt)
+        dlg.set_filename(os.path.expanduser("~"))
+        chosen = dlg.get_filename() if dlg.run() == Gtk.ResponseType.OK else ""
+        dlg.destroy()
+        if not chosen:
+            return
+        if accounts.image_format(chosen) != "png":
+            _show_error(p, "The profile picture must be a PNG.\n\n"
+                           "Convert it first with “GIMP” or:  "
+                           "mogrify -format png picture.jpeg",
+                        "Not a PNG image")
+            return
+        result = _run_helper("ou-account", "face", chosen)
+        if result.get("error"):
+            _show_error(p, result["error"])
+            return
+        info["faces"] = result.get("faces", info["faces"])
+        refresh_avatar()
+
+    def remove_picture():
+        dlg = Gtk.MessageDialog(transient_for=p.get_toplevel(), modal=True,
+                                message_type=Gtk.MessageType.QUESTION,
+                                buttons=Gtk.ButtonsType.NONE,
+                                text="Remove your profile picture?")
+        dlg.format_secondary_text("The login screen will show the generic avatar again.")
+        dlg.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dlg.add_button("Remove", Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.CANCEL)
+        answer = dlg.run()
+        dlg.destroy()
+        if answer != Gtk.ResponseType.OK:
+            return
+        result = _run_helper("ou-account", "face", "--clear")
+        if result.get("error"):
+            _show_error(p, result["error"])
+            return
+        info["faces"] = result.get("faces", info["faces"])
+        refresh_avatar()
+
+    picture_row = Gtk.Box(spacing=6)
+    if util.NESTED:
+        picture_row.pack_start(_value_label("Not available in the nested preview"), False, False, 0)
+    else:
+        picture_row.pack_start(info_button("Change…", choose_picture), False, False, 0)
+        picture_row.pack_start(info_button("Remove", remove_picture), False, False, 0)
+    prof.row("Profile picture", picture_row,
+             "A PNG used by the login screen and the panel menu"
+             + ("" if info["faces"]["current"] == info["faces"]["system"]
+                else " (currently one from your home folder)") + ".")
+
+    # --- password -----------------------------------------------------------------------------
+    pw = p.section("Password")
+    if util.NESTED:
+        pw.row("Password", _value_label("Not available in the nested preview"))
+    else:
+        pw.row("Password", info_button("Change password…", lambda: _change_password(p)),
+               "Opens passwd in a terminal. Your current password is required.")
+    pw.row("State", _value_label(_password_state(info)),
+           "A locked password does not stop automatic login or an SSH key.")
+    expiry_label = _value_label(_expiry_state(info))
+    pw.row("Expiry", expiry_label, "Read from your account's password settings.")
+
+    if not util.NESTED:
+        def never_expires():
+            result = _run_helper("ou-account", "password-days", "never")
+            if result.get("error"):
+                _show_error(p, result["error"])
+                return
+            info["age"] = result.get("age", info.get("age", {}))
+            expiry_label.set_text(_expiry_state(info))
+
+        def expires_in(days):
+            result = _run_helper("ou-account", "password-days", str(days))
+            if result.get("error"):
+                _show_error(p, result["error"])
+                return
+            info["age"] = result.get("age", info.get("age", {}))
+            expiry_label.set_text(_expiry_state(info))
+
+        expander = Gtk.Expander.new("Change the expiry")
+        row = Gtk.Box(spacing=6)
+        row.pack_start(info_button("Never expires", never_expires), False, False, 0)
+        for days in (90, 180, 365):
+            row.pack_start(info_button(f"{days} days", lambda d=days: expires_in(d)), False, False, 0)
+        expander.add(row)
+        pw.add_widget(expander)
+
+    # --- sign in ------------------------------------------------------------------------------
+    signin = p.section("Sign in")
     sw = Gtk.Switch()
     sw.set_active(bool(state.get("enabled")))
-    if not state.get("supported"):
+    if not state.get("supported") or util.NESTED:
         sw.set_sensitive(False)
-    s2.row("Log in automatically", sw,
-           "Skip the LightDM login screen and sign in to OU Desktop as this user.")
+    signin.row("Log in automatically", sw,
+               "Skip the LightDM login screen and sign in to OU Desktop as this user.")
     dm_label = {"lightdm": "LightDM"}.get(state.get("dm", ""), state.get("dm") or "Not detected")
-    s2.row("Login manager", _value_label(dm_label),
-           "Automatic login is stored in /etc/lightdm/lightdm.conf.d/99-ou-autologin.conf."
-           if state.get("supported") else "OU Settings can only change LightDM automatic login.")
+    signin.row("Login manager", _value_label(dm_label),
+               "Automatic login is stored in /etc/lightdm/lightdm.conf.d/99-ou-autologin.conf."
+               if state.get("supported") else "OU Settings can only change LightDM automatic login.")
+    signin.row("Keyring", _value_label("Installed" if info.get("keyring") == "present"
+                                       else "Not installed"),
+               "Automatic login cannot unlock a keyring, so apps may still ask for the "
+               "password that protects your saved keys.")
 
     note = Gtk.Label(xalign=0)
     note.set_line_wrap(True)
@@ -503,9 +644,10 @@ def account(cfg):
     def done(reply):
         guard["busy"] = True
         try:
-            sw.set_sensitive(bool(state.get("supported")))
+            sw.set_sensitive(bool(state.get("supported")) and not util.NESTED)
             if not isinstance(reply, dict) or reply.get("error"):
-                _show_error(p, (reply or {}).get("error", "The change could not be applied."))
+                _show_error(p, (reply or {}).get("error", "The change could not be applied."),
+                            "Could not change automatic login")
                 sw.set_active(bool(state.get("enabled")))
                 refresh_note()
                 return
@@ -527,11 +669,16 @@ def account(cfg):
         guard["busy"] = True
         widget.set_sensitive(False)
         note.set_text("Applying…")
-        util.in_thread(_apply_autologin, enable, done=done)
+        util.in_thread(_run_helper, "ou-autologin", "on" if enable else "off", done=done)
 
     sw.connect("notify::active", toggled)
-    return p
 
+    # --- recent logins ------------------------------------------------------------------------
+    if info.get("last"):
+        recent = p.section("Recent logins")
+        for entry in info["last"]:
+            recent.row(entry["time"], _value_label(f"{entry['line']} · {entry['host']}"))
+    return p
 
 # ---------------------------------------------------------------------------------------------
 def _autostart_entries():
