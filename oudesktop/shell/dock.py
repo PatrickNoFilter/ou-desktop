@@ -247,7 +247,7 @@ class Dock(Gtk.Window):
             add("Close" if len(entry["wins"]) == 1 else "Close all windows", lambda: [w.close(Gtk.get_current_event_time()) for w in entry["wins"]])
         menu.show_all()
         menu.attach_to_widget(widget, None)
-        menu.connect("deactivate", lambda m: GLib.idle_add(m.destroy))
+        util.hold_menu(widget, menu)
         horiz = self._horizontal()
         pos = self.cfg.get("dock.position", "bottom")
         anchor, own = ((Gdk.Gravity.NORTH, Gdk.Gravity.SOUTH) if pos == "bottom" else

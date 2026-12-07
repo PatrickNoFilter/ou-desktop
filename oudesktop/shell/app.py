@@ -129,6 +129,12 @@ class ShellApp(Gtk.Application):
             sid = os.environ.get("XDG_SESSION_ID", "")
             util.run(["loginctl", "terminate-session", sid] if sid else ["loginctl", "terminate-user", str(os.getuid())])
 
+    def restart(self):
+        """Quit so ou-session starts a fresh shell (it restarts components)."""
+        self.exit_code = 0
+        self.release()
+        self.quit()
+
     # -- window manager / keyboard shortcut integration ------------------------------------------
     def apply_windows(self):
         if util.DEMO or util.NESTED or not util.have("xfconf-query"):

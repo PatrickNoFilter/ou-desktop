@@ -76,6 +76,7 @@ class TaskButton(Gtk.Button):
             menu = Wnck.ActionMenu.new(self.win)
             menu.get_style_context().add_class("ou-menu")
             menu.attach_to_widget(self, None)
+            util.hold_menu(self, menu)
             menu.popup_at_widget(self, Gdk.Gravity.SOUTH_WEST if not self.panel.at_bottom else Gdk.Gravity.NORTH_WEST,
                                  Gdk.Gravity.NORTH_WEST if not self.panel.at_bottom else Gdk.Gravity.SOUTH_WEST, ev)
             return True
@@ -266,6 +267,7 @@ class Panel(Gtk.Window):
                 m.append(mi)
             m.show_all()
             m.attach_to_widget(self.menu_btn, None)
+            util.hold_menu(self.menu_btn, m)
             m.popup_at_widget(self.menu_btn, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, ev)
             return True
         return False

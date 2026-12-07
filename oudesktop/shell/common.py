@@ -133,7 +133,7 @@ def power_menu(shell, widget: Gtk.Widget, up: bool = False) -> None:
     add("Shut down…", lambda: confirm(None, "Shut down?", "The computer will power off now.", "Shut down") and util.in_thread(power.poweroff))
     menu.show_all()
     menu.attach_to_widget(widget, None)
-    menu.connect("deactivate", lambda m: GLib.idle_add(m.destroy))
+    util.hold_menu(widget, menu)
     anchor, own = ((Gdk.Gravity.NORTH_EAST, Gdk.Gravity.SOUTH_EAST) if up else (Gdk.Gravity.SOUTH_EAST, Gdk.Gravity.NORTH_EAST))
     menu.popup_at_widget(widget, anchor, own, None)
 

@@ -75,6 +75,29 @@ def spawn_shell(cmd: str) -> bool:
     return spawn(["/bin/sh", "-c", cmd])
 
 
+def hold_menu(owner, menu):
+    """Keep a popped-up menu alive until it is closed.
+
+    Gtk.Menu.popup*() does not take ownership: a menu referenced only by a
+    local variable is garbage collected as soon as the handler returns and
+    never appears.  Store it on `owner`; it is released and destroyed once
+    the menu is dismissed.
+    """
+    owner._menu = menu
+    state = {"closed": False}
+
+    def release(*_args):
+        if state["closed"]:
+            return
+        state["closed"] = True
+        if getattr(owner, "_menu", None) is menu:
+            owner._menu = None
+        GLib.idle_add(menu.destroy)
+
+    menu.connect("selection-done", release)
+    menu.connect("deactivate", release)
+
+
 def in_thread(fn, *args, done=None):
     """Run fn(*args) in a worker thread; deliver the result to done() on the GTK loop."""
     def worker():

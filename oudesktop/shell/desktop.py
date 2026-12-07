@@ -19,6 +19,7 @@ class DesktopIcon(Gtk.EventBox):
     def __init__(self, desk, label, gicon, activate, menu_items=None, size=64):
         super().__init__()
         self.desk, self._activate, self._menu_items = desk, activate, menu_items or []
+        self._menu = None
         self.set_can_focus(True)
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.KEY_PRESS_MASK)
         self.get_style_context().add_class("ou-desk-icon")
@@ -50,6 +51,7 @@ class DesktopIcon(Gtk.EventBox):
                 mi = Gtk.MenuItem(label=label)
                 mi.connect("activate", lambda _w, f=fn: f())
                 menu.append(mi)
+            util.hold_menu(self, menu)
             menu.show_all()
             menu.attach_to_widget(self, None)
             menu.popup_at_pointer(ev)
@@ -82,6 +84,7 @@ class Desktop(Gtk.Window):
         self.overlay.add_overlay(self.fixed)
         self.overlay.set_overlay_pass_through(self.fixed, True)
         self.icons: list[Gtk.Widget] = []
+        self._menu = None
         self.get_screen().connect("monitors-changed", lambda *_: self.apply_config())
         self.cfg.connect("changed", lambda _c, s: s in ("desktop", "wallpaper", "panel", "appearance") and self.apply_config())
         self.shell.appearance.connect("theme-changed", lambda *_: self.apply_config())
@@ -190,13 +193,10 @@ class Desktop(Gtk.Window):
         if c.get("show_computer", True):
             out.append(("File System", Gio.ThemedIcon.new("drive-harddisk"), lambda: util.spawn(["xdg-open", "/"]), []))
         if c.get("show_trash", True):
-            full = False
-            try:
-                info = Gio.File.new_for_uri("trash:///").query_info("trash::item_count", 0, None)
-                full = info.get_attribute_uint32("trash::item_count") > 0
-            except GLib.Error:
-                pass
-            out.append(("Trash", Gio.ThemedIcon.new("user-trash-full" if full else "user-trash"), lambda: util.spawn(["xdg-open", "trash:///"]), []))
+            full = self._trash_has_items()
+            extra = [("Empty Trash", self._empty_trash)] if full else []
+            out.append(("Trash", Gio.ThemedIcon.new("user-trash-full" if full else "user-trash"),
+                        lambda: util.spawn(["xdg-open", "trash:///"]), extra))
         if c.get("show_files", True) and os.path.isdir(self._dir):
             try:
                 names = sorted(os.listdir(self._dir), key=str.lower)
@@ -276,6 +276,8 @@ class Desktop(Gtk.Window):
         add("OU Settings", lambda: common.open_settings())
         menu.append(Gtk.SeparatorMenuItem())
         add("Refresh", self._queue_icons)
+        add("Restart Desktop", self.shell.restart)
+        util.hold_menu(self, menu)
         menu.show_all()
         menu.attach_to_widget(self, None)
         menu.popup_at_pointer(ev)
@@ -292,3 +294,27 @@ class Desktop(Gtk.Window):
             os.mkdir(path)
         except OSError as exc:
             util.log("cannot create folder:", exc)
+
+    def _empty_trash(self):
+        if not common.confirm(self, "Empty Trash",
+                              "All items in the trash will be permanently deleted.",
+                              "Empty Trash"):
+            return
+        def work():
+            util.run(["gio", "trash", "--empty"])
+        util.in_thread(work, done=lambda _res: self._queue_icons())
+
+    @staticmethod
+    def _trash_has_items() -> bool:
+        # trash::item_count is not reliable (gvfs can report 0 for a non-empty
+        # trash), so look for at least one entry instead.
+        try:
+            it = Gio.File.new_for_uri("trash:///").enumerate_children("standard::name", 0, None)
+        except GLib.Error:
+            return False
+        try:
+            return it.next_file(None) is not None
+        except GLib.Error:
+            return False
+        finally:
+            it.close(None)

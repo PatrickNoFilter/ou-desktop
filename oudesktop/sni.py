@@ -262,13 +262,18 @@ class SNIItem(GObject.Object):
         return None
 
     def popup_menu(self, widget: Gtk.Widget, event=None, up: bool = False, kids=None) -> None:
+        # The menu is shown from an async dbusmenu callback, after the button
+        # handler has returned.  GDK frees the original event at that point, so
+        # keep a copy instead of a dangling pointer (passing the original
+        # segfaults inside gtk_menu_popup_at_widget).
+        event = event.copy() if event is not None else None
         def have_layout(kids):
             if not kids:
                 self.activate()
                 return
             menu = self.build_menu(kids)
             menu.attach_to_widget(widget, None)
-            menu.connect("deactivate", lambda m: GLib.idle_add(m.destroy))
+            util.hold_menu(widget, menu)
             anchor, own = ((Gdk.Gravity.NORTH_WEST, Gdk.Gravity.SOUTH_WEST) if up else
                            (Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST))
             menu.popup_at_widget(widget, anchor, own, event)
