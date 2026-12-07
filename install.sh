@@ -32,9 +32,8 @@ LIB="$PREFIX/lib/ou-desktop"; SHARE="$PREFIX/share/ou-desktop"; BIN="$PREFIX/bin
 DEB_PKGS="python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-wnck-3.0 gir1.2-gdkpixbuf-2.0 librsvg2-common
  xfwm4 xfce4-settings xfconf x11-utils x11-xserver-utils network-manager bluez pulseaudio-utils rfkill brightnessctl
  libnotify-bin gir1.2-ayatanaappindicator3-0.1 policykit-1-gnome light-locker adwaita-icon-theme dbus-user-session
- qt6-base-dev qt6-base-private-dev qt6-tools-dev qt6-l10n-tools libqt6svg6-dev libqca-qt6-dev qtkeychain-qt6-dev
- libxtst-dev libxfixes-dev extra-cmake-modules ninja-build cmake pkg-config build-essential
- libkf6notifications-dev libkf6statusnotifieritem-dev libminiaudio-dev qt6-declarative-dev"
+ pkg-config build-essential libx11-dev libgl1-mesa-dev"
+# OuClip itself needs Rust 1.89+: install it with rustup (https://rustup.rs).
 if [ "$DEPS" = 1 ]; then
   if command -v apt-get >/dev/null && [ "$(id -u)" = 0 ]; then
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y $DEB_PKGS
@@ -98,61 +97,49 @@ if [ "$THEMES" = 1 ]; then
   done
 fi
 
-# Build and install OuClip (clipboard manager for OU Desktop)
+# Build and install OuClip (Rust clipboard manager for OU Desktop)
 if [ "$OUCLIP" = 1 ]; then
-  echo "Building OuClip (clipboard manager for OU Desktop)..."
+  echo "Building OuClip (Rust clipboard manager for OU Desktop)..."
   OUCLIP_SRC="$SRC/vendor/ou-clip"
-  OUCLIP_BUILD="$OUCLIP_SRC/build"
-  # Build as the repository owner, then install as root: cmake writes into
-  # the source tree, and a root-owned build/ breaks the next plain build.
+  # Build as the repository owner, then install as root: cargo writes target/
+  # into the source tree.
   OWNER=""; [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != root ] && OWNER="$SUDO_USER"
-  
-  if [ -d "$OUCLIP_SRC" ]; then
-    # Initialize submodule if needed
-    if [ ! -f "$OUCLIP_SRC/CMakeLists.txt" ]; then
-      git submodule update --init --recursive "$OUCLIP_SRC" 2>/dev/null || true
+
+  if [ -f "$OUCLIP_SRC/Cargo.toml" ]; then
+    CARGO_BIN="$(command -v cargo || true)"
+    if [ -z "$CARGO_BIN" ] && [ -n "$OWNER" ]; then
+      OWNER_HOME="$(getent passwd "$OWNER" | cut -d: -f6)"
+      [ -x "$OWNER_HOME/.cargo/bin/cargo" ] && CARGO_BIN="$OWNER_HOME/.cargo/bin/cargo"
     fi
-    
-    if [ -f "$OUCLIP_SRC/CMakeLists.txt" ]; then
-      # Upstream fixes without which the vendored tree does not compile (see
-      # patches/ouclip-oulinux.patch): the desktop-file guard, a stray "." in a
-      # statement, and the notifyrc resource path.
-      if [ -f "$SRC/patches/ouclip-oulinux.patch" ]; then
-        git -C "$OUCLIP_SRC" apply --whitespace=nowarn "$SRC/patches/ouclip-oulinux.patch" 2>/dev/null || true
-      fi
-      rm -rf "$OUCLIP_BUILD"
-      # Build outside the checkout so the vendored source stays untouched and
-      # never ends up root-owned.
-      OUCLIP_BUILD="${TMPDIR:-/tmp}/ouclip-build-$$"
-      trap 'rm -rf "$OUCLIP_BUILD"' EXIT
-      mkdir -p "$OUCLIP_BUILD"
-      chown "${OWNER:-root}:${OWNER:-root}" "$OUCLIP_BUILD" 2>/dev/null || true
-      cd "$OUCLIP_BUILD"
+    if [ -z "$CARGO_BIN" ] && [ -x "$HOME/.cargo/bin/cargo" ]; then
+      CARGO_BIN="$HOME/.cargo/bin/cargo"
+    fi
+
+    if [ -n "$CARGO_BIN" ]; then
       if [ -n "$OWNER" ]; then BUILD_AS=(sudo -u "$OWNER" -H); else BUILD_AS=(); fi
-      "${BUILD_AS[@]}" cmake -DCMAKE_INSTALL_PREFIX="$PREFIX" \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DWITH_WAYLAND=OFF \
-            -DWITH_GNOME_CLIPBOARD_EXTENSION=OFF \
-            -DWITH_APPIMAGE=OFF \
-            -DWITH_PLUGINS=ON \
-            -DWITH_QCA_ENCRYPTION=ON \
-            -DWITH_KEYCHAIN=ON \
-            -DWITH_AUDIO=ON \
-            "$OUCLIP_SRC"
-      "${BUILD_AS[@]}" cmake --build . --parallel "$(nproc)"
-      cmake --install .
-      echo "  OuClip installed to $PREFIX/bin/ouclip"
+      "${BUILD_AS[@]}" "$CARGO_BIN" build --release --manifest-path "$OUCLIP_SRC/Cargo.toml"
+
+      install -m 755 "$OUCLIP_SRC/target/release/ouclip" "$BIN/ouclip"
+      install -m 755 "$OUCLIP_SRC/target/release/ouclipd" "$BIN/ouclipd"
+      install -d "$APPS" "$ICON_DIR/hicolor/scalable/apps"
+      sed "s|@BINDIR@|$BIN|g" "$OUCLIP_SRC/shared/org.ouclip.OuClip.desktop.in" \
+        > "$APPS/org.ouclip.OuClip.desktop"
+      install -m 644 "$OUCLIP_SRC/assets/ouclip.svg" "$ICON_DIR/hicolor/scalable/apps/ouclip.svg"
+      install -m 644 "$OUCLIP_SRC/assets/ouclip-symbolic.svg" "$ICON_DIR/hicolor/scalable/apps/ouclip-symbolic.svg"
+
+      # The daemon has to be running to record the history; autostart it with
+      # the session (XDG autostart).
+      if [ "$USER_MODE" = 1 ]; then AUTOSTART_DIR="$HOME/.config/autostart"; else AUTOSTART_DIR="/etc/xdg/autostart"; fi
+      install -d "$AUTOSTART_DIR"
+      sed "s|@BINDIR@|$BIN|g" "$OUCLIP_SRC/shared/org.ouclip.OuClip-autostart.desktop.in" \
+        > "$AUTOSTART_DIR/org.ouclip.OuClip.desktop"
+      echo "  OuClip installed to $BIN/ouclip (daemon autostarts at login)"
     else
-      echo "WARNING: OuClip source not found, skipping OuClip build"
+      echo "WARNING: cargo not found; skipping OuClip build (install Rust 1.89+ from https://rustup.rs)"
     fi
   else
-    echo "WARNING: OuClip submodule not found, skipping OuClip build"
+    echo "WARNING: OuClip source not found, skipping OuClip build"
   fi
-  
-  # Install autostart entry for OuClip (XDG autostart for OU Desktop session)
-  mkdir -p "$SHARE/autostart"
-  sed "s|\${ICON_NAME}|ouclip|g" "$SRC/vendor/ou-clip/shared/org.ouclip.OuClip.desktop.in" > "$SHARE/autostart/org.ouclip.OuClip.desktop"
-  echo "  OuClip autostart entry installed"
 fi
 
 if [ "$UPDMGR" = 1 ] && ! command -v ou-update-manager >/dev/null && [ ! -x "$HOME/.local/bin/ou-update-manager" ]; then

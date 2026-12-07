@@ -17,16 +17,18 @@ fi
 
 # Remove OuClip
 if [ "$OUCLIP" = 1 ]; then
-  rm -f "$PREFIX"/bin/ouclip
+  rm -f "$PREFIX"/bin/ouclip "$PREFIX"/bin/ouclipd
   rm -f "$PREFIX/share/applications/org.ouclip.OuClip.desktop"
   rm -f "$PREFIX/share/metainfo/org.ouclip.OuClip.metainfo.xml"
-  rm -f "$PREFIX/share/icons/hicolor/scalable/apps/ouclip.svg"
+  rm -f "$PREFIX/share/icons/hicolor/scalable/apps/ouclip.svg" "$PREFIX/share/icons/hicolor/scalable/apps/ouclip-symbolic.svg"
   for size in 16 22 24 32 48 64 128 256; do
     rm -f "$PREFIX/share/icons/hicolor/${size}x${size}/apps/ouclip.png"
   done
   rm -f "$PREFIX/share/bash-completion/completions/ouclip"
   rm -f "$PREFIX/share/man/man1/ouclip.1"
   rm -f "$PREFIX/share/autostart/org.ouclip.OuClip.desktop"
+  rm -f "$PREFIX/share/ou-desktop/autostart/org.ouclip.OuClip.desktop"
+  if [ "$USER_MODE" = 1 ]; then rm -f "$HOME/.config/autostart/org.ouclip.OuClip.desktop"; else rm -f /etc/xdg/autostart/org.ouclip.OuClip.desktop; fi
   rm -rf "$PREFIX/share/ouclip/themes"
   echo "OuClip removed"
 fi

@@ -47,7 +47,7 @@ Log out and choose **OU Desktop** on the login screen. Your XFCE session is not 
 
 Dependencies: `python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-wnck-3.0 xfwm4 xfce4-settings x11-utils`
 and, for the tiles, `network-manager bluez pulseaudio-utils (or pipewire-pulse) rfkill brightnessctl`.
-OuClip build: `qt6-base-dev qt6-base-private-dev qt6-tools-dev libqt6svg6-dev libqca-qt6-dev qtkeychain-qt6-dev libxtst-dev libxfixes-dev cmake ninja-build`.
+OuClip build: Rust 1.89+ (`rustup`), `build-essential pkg-config libx11-dev libgl1-mesa-dev`.
 `ou-settings` → *About & Health* shows what is missing; each tile degrades to "Unavailable" instead of failing.
 
 ## Automatic login
