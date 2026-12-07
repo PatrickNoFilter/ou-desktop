@@ -22,19 +22,19 @@ from . import util  # noqa: E402
 #   bg/card    : Quick Panel, launcher and notification surfaces
 #   accent     : "on" tiles and selections,  accent_hi : highlights,  amber : OU orange
 PALETTES = {
-    "OU-Utopia": dict(native="light", panel="#083463", panel_fg="#ffffff", clock="#ffb04d",
+    "OU-Utopia": dict(native="light", panel="#083463", panel_fg="#ffffff", clock="#ffffff",
                       bg="#eef6fc", card="#ffffff", card_hi="#dff1fd", line="#bcd5e8",
                       fg="#12304d", dim="#56728c", accent="#1266b8", accent_hi="#1e9be9",
                       accent_fg="#ffffff", amber="#ff8a1f", dock="#0a3763", scrim="#d8ecfa",
                       danger="#d9502e", ok="#2aa866",
                       wallpaper="ou-utopia.jpg", icons="OU-Utopia", xfwm="OU-Utopia"),
-    "Canopy-City": dict(native="dark", panel="#0d1715", panel_fg="#e4efe8", clock="#ffc857",
+    "Canopy-City": dict(native="dark", panel="#0d1715", panel_fg="#e4efe8", clock="#ffffff",
                         bg="#17221f", card="#21322d", card_hi="#2a403a", line="#2f473f",
                         fg="#e4efe8", dim="#8ea79d", accent="#2e7d5b", accent_hi="#5fd08a",
                         accent_fg="#ffffff", amber="#ffc857", dock="#101c19", scrim="#0b1513",
                         danger="#d0705a", ok="#5fd08a",
                         wallpaper="canopy-city.png", icons="Canopy-City", xfwm="Canopy-City"),
-    "Canopy-City-Blue": dict(native="dark", panel="#0d1017", panel_fg="#e4e9ef", clock="#ffc857",
+    "Canopy-City-Blue": dict(native="dark", panel="#0d1017", panel_fg="#e4e9ef", clock="#ffffff",
                              bg="#171b22", card="#202733", card_hi="#2a3342", line="#2e3848",
                              fg="#e4e9ef", dim="#8d97a8", accent="#2b4c80", accent_hi="#5a8ed5",
                              accent_fg="#ffffff", amber="#ffc857", dock="#10141c", scrim="#0a0d13",
@@ -136,7 +136,7 @@ def palette_for(theme: str) -> dict:
     dark = _luminance(bg) < 0.5
     card = colors.get("raised") or _mix(bg, "#ffffff" if dark else "#000000", 0.06)
     return dict(native="dark" if dark else "light", panel=_mix(bg, "#000000", 0.35 if dark else 0.0) if dark else _mix(bg, "#000000", 0.7),
-                panel_fg="#ffffff" if not dark else fg, clock=colors.get("amber", "#ffc857"),
+                panel_fg="#ffffff" if not dark else fg, clock="#ffffff",
                 bg=bg, card=card, card_hi=_mix(card, sel, 0.18), line=colors.get("line") or _mix(bg, fg, 0.18),
                 fg=fg, dim=colors.get("dim") or _mix(bg, fg, 0.6), accent=sel,
                 accent_hi=colors.get("leaf") or _mix(sel, "#ffffff", 0.25), accent_fg="#ffffff",
