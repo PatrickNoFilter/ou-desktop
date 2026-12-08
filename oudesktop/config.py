@@ -60,9 +60,9 @@ DEFAULTS = {
         "show_running": True,
         "opacity": 0.85,
         "pinned": [
-            "org.xfce.Terminal.desktop", "xfce4-terminal.desktop", "thunar.desktop",
-            "org.xfce.Thunar.desktop", "firefox-esr.desktop", "firefox.desktop",
-            "chromium.desktop", "org.xfce.mousepad.desktop", "ou-settings.desktop",
+            "ou-terminal.desktop", "ou-file-manager.desktop",
+            "org.ouclip.OuClip.desktop", "ou-update-manager.desktop",
+            "ou-settings.desktop", "firefox-esr.desktop",
         ],
     },
     "desktop": {

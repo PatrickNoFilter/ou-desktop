@@ -27,7 +27,7 @@ PALETTES = {
                       fg="#12304d", dim="#56728c", accent="#1266b8", accent_hi="#1e9be9",
                       accent_fg="#ffffff", amber="#ff8a1f", dock="#0a3763", scrim="#d8ecfa",
                       danger="#d9502e", ok="#2aa866",
-                      wallpaper="ou-utopia.jpg", icons="OU-Utopia", xfwm="OU-Utopia"),
+                      wallpaper="ou-utopia-forest-city.png", icons="OU-Utopia", xfwm="OU-Utopia"),
     "Canopy-City": dict(native="dark", panel="#0d1715", panel_fg="#e4efe8", clock="#ffffff",
                         bg="#17221f", card="#21322d", card_hi="#2a403a", line="#2f473f",
                         fg="#e4efe8", dim="#8ea79d", accent="#2e7d5b", accent_hi="#5fd08a",
