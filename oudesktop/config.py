@@ -19,7 +19,7 @@ CONFIG_DIR = os.path.join(GLib.get_user_config_dir(), "ou-desktop")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "config.json")
 
 TILE_IDS = ["wifi", "lan", "bluetooth", "sound", "ssh", "tailscale", "night", "dnd", "airplane", "screenshot", "lock"]
-DEFAULT_TILES = ["wifi", "lan", "bluetooth", "sound", "ssh", "tailscale", "night", "dnd", "airplane", "screenshot"]
+DEFAULT_TILES = ["wifi", "lan", "bluetooth", "sound", "ssh", "tailscale", "night", "dnd", "airplane", "screenshot", "sudo"]
 
 DEFAULTS = {
     "appearance": {
@@ -92,6 +92,10 @@ DEFAULTS = {
         "button_layout": "O|HMC",      # xfwm4 syntax
         "apply_xfwm_theme": True,
         "compositing": True,
+    },
+    "security": {
+        "sudo_timeout": 60,            # minutes; -1 = until reboot, 0 = always ask
+        "sudo_global": True,           # share the sudo timestamp between terminals
     },
     "tiling": {
         "gap": 8,                      # pixels between tiled windows, and around them

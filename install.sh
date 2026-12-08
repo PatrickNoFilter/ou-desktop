@@ -70,7 +70,7 @@ find "$LIB" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 chmod -R a+rX "$LIB/oudesktop"
 rm -rf "$SHARE/data" "$SHARE/wallpapers"; cp -r "$SRC/data" "$SHARE/data"; cp -r "$SRC/wallpapers" "$SHARE/wallpapers"
 rm -f "$SHARE/data/ou-desktop.desktop" "$SHARE/data/ou-settings.desktop"
-for b in ou-session ou-shell ou-settings ou-screenshot ou-autologin ou-account ou-tile; do install -m 0755 "$SRC/bin/$b" "$BIN/$b"; done
+for b in ou-session ou-shell ou-settings ou-screenshot ou-autologin ou-account ou-tile ou-power ou-sudo ou-sudo-auth; do install -m 0755 "$SRC/bin/$b" "$BIN/$b"; done
 
 # PolicyKit knows /usr/local/bin/ou-account and the account change needs one
 # password prompt.  The helper refuses to run for anyone but the caller.
@@ -78,6 +78,12 @@ if [ "$USER_MODE" = 0 ]; then
   sed "s|/usr/local/bin/ou-account|$BIN/ou-account|" \
     "$SRC/data/polkit/org.oulinux.ou-account.policy" > /usr/share/polkit-1/actions/org.oulinux.ou-account.policy
   chmod 0644 /usr/share/polkit-1/actions/org.oulinux.ou-account.policy
+  sed "s|/usr/local/bin/ou-power|$BIN/ou-power|" \
+    "$SRC/data/polkit/org.oulinux.ou-power.policy" > /usr/share/polkit-1/actions/org.oulinux.ou-power.policy
+  chmod 0644 /usr/share/polkit-1/actions/org.oulinux.ou-power.policy
+  sed "s|/usr/local/bin/ou-sudo|$BIN/ou-sudo|" \
+    "$SRC/data/polkit/org.oulinux.ou-sudo.policy" > /usr/share/polkit-1/actions/org.oulinux.ou-sudo.policy
+  chmod 0644 /usr/share/polkit-1/actions/org.oulinux.ou-sudo.policy
 fi
 sed "s|@PREFIX@|$PREFIX|g" "$SRC/data/ou-settings.desktop" > "$APPS/ou-settings.desktop"
 if [ -n "$XSESS" ]; then

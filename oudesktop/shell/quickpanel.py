@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
 import time
 from datetime import datetime
 
@@ -314,7 +316,33 @@ class QuickPanel(Gtk.Window):
             "airplane": ("Airplane", "plane", None, svc.toggle_airplane),
             "screenshot": ("Screenshot", "camera", self._screenshot_with_panel, self._screenshot),
             "lock": ("Lock screen", "lock", None, lambda: (self.close_panel(), util.in_thread(__import__("oudesktop.backends.power", fromlist=["x"]).lock))),
+            "sudo": ("Sudo", "lock", None, self._toggle_sudo),
         }
+
+    def _sudo_active(self) -> bool:
+        now = time.monotonic()
+        if now - getattr(self, "_sudo_checked", 0.0) < 5:
+            return getattr(self, "_sudo_state", False)
+        self._sudo_checked = now
+        try:
+            ok = subprocess.run(["sudo", "-n", "true"], stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=3).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+        self._sudo_state = ok
+        return ok
+
+    def _toggle_sudo(self):
+        if self._sudo_active():
+            subprocess.Popen(["sudo", "-k"])
+            self._sudo_checked = 0.0
+        else:
+            auth = shutil.which("ou-sudo-auth")
+            if auth:
+                subprocess.Popen(["x-terminal-emulator"], env=dict(os.environ, SHELL=auth))
+            else:
+                common.open_settings("account")
+        self.close_panel()
 
     def _rebuild_tiles(self):
         for c in self.grid.get_children():
@@ -415,6 +443,10 @@ class QuickPanel(Gtk.Window):
             ip = self.svc.net.state.get("tailscale_ip", "")
             sub = ip if ok and ip else ("Connected" if ok else "Disconnected")
             t["tailscale"].set_state(ok, "Tailscale", sub, "tailscale", True)
+        if "sudo" in t:
+            active = self._sudo_active()
+            t["sudo"].set_state(active, "Sudo", "Password remembered" if active else "Locked",
+                                "lock", True)
 
         self._updating = True
         try:

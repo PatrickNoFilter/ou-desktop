@@ -187,6 +187,13 @@ def main():
     export_to_systemd()
     cfg = load_config()
     log("=== OU Desktop session starting ===")
+    try:
+        if ROOT not in sys.path:
+            sys.path.insert(0, ROOT)
+        from oudesktop import power
+        power.start()
+    except Exception as exc:  # power management must never break the session
+        log(f"power: {exc}")
 
     if have("xrdb") and os.path.exists(os.path.expanduser("~/.Xresources")):
         subprocess.run(["xrdb", "-merge", os.path.expanduser("~/.Xresources")])

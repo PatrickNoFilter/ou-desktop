@@ -1,0 +1,5 @@
+#!/bin/sh
+# Ask for the sudo password once, then hand over an interactive shell.
+# OU Desktop opens this in a terminal from the Quick Panel's Sudo tile.
+sudo -v || exit 1
+exec /bin/bash -i

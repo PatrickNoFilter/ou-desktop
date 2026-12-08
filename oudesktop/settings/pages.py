@@ -8,6 +8,7 @@ import json
 import os
 import shlex
 import shutil
+import subprocess
 
 import gi
 
@@ -16,23 +17,24 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from .. import __version__, accounts, autologin, theme, tiling, util  # noqa: E402
+from .. import __version__, accounts, autologin, power, theme, tiling, util  # noqa: E402
 from ..config import TILE_IDS  # noqa: E402
 from .widgets import Page, combo, entry, info_button, reorder_list, scale, switch  # noqa: E402
 
 PAGE_ORDER = [
     ("appearance", "Appearance", "preferences-desktop-theme"),
     ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper"),
-    ("panel", "Panel", "preferences-desktop"),
-    ("dock", "Dock", "view-app-grid-symbolic"),
+    ("panel", "Panel", "video-display-settings"),
+    ("dock", "Dock", "start-here"),
     ("desktop", "Desktop Icons", "user-desktop"),
-    ("tiling", "Window Layout", "view-grid-symbolic"),
+    ("tiling", "Window Layout", "preferences-desktop-workspaces"),
     ("quick", "Quick Settings", "preferences-system"),
     ("notifications", "Notifications", "preferences-system-notifications"),
     ("windows", "Windows", "preferences-system-windows"),
-    ("account", "Account", "avatar-default"),
-    ("startup", "Startup", "system-run"),
-    ("about", "About & Health", "help-about"),
+    ("power", "Power Management", "system-suspend"),
+    ("account", "Account", "user-home"),
+    ("startup", "Startup", "system-software-install"),
+    ("about", "About & Health", "help-browser"),
 ]
 
 TILE_LABELS = {"wifi": "Wi-Fi", "lan": "Ethernet (LAN)", "bluetooth": "Bluetooth", "sound": "Sound", "night": "Night mode",
@@ -46,7 +48,7 @@ def build_pages(cfg) -> dict[str, Gtk.Widget]:
     return {
         "appearance": appearance(cfg), "wallpaper": wallpaper(cfg), "panel": panel(cfg), "dock": dock(cfg),
         "desktop": desktop(cfg), "tiling": window_layout(cfg), "quick": quick(cfg), "notifications": notifications(cfg),
-        "windows": windows(cfg), "account": account(cfg), "startup": startup(cfg), "about": about(cfg),
+        "windows": windows(cfg), "power": power_page(cfg), "account": account(cfg), "startup": startup(cfg), "about": about(cfg),
     }
 
 
@@ -629,6 +631,38 @@ def account(cfg):
                "Automatic login cannot unlock a keyring, so apps may still ask for the "
                "password that protects your saved keys.")
 
+    # --- administrator (sudo) credential window -------------------------------
+    sudo_sec = p.section("Administrator access")
+    timeout_cb = Gtk.ComboBoxText()
+    for value, label in (("5", "5 minutes"), ("15", "15 minutes"), ("30", "30 minutes"),
+                         ("60", "1 hour"), ("120", "2 hours"), ("-1", "Until reboot"),
+                         ("0", "Always ask")):
+        timeout_cb.append(value, label)
+    timeout_cb.set_active_id(str(int(cfg.get("security.sudo_timeout", 60) or 60)))
+    share_sw = switch(cfg, "security.sudo_global", True)
+
+    def apply_sudo():
+        minutes = int(cfg.get("security.sudo_timeout", 60) or 60)
+        shared = "1" if cfg.get("security.sudo_global", True) else "0"
+        subprocess.Popen(["pkexec", "ou-sudo", "set", str(minutes), shared],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def timeout_changed(w):
+        if w.get_active_id():
+            cfg.set("security.sudo_timeout", int(w.get_active_id()))
+            apply_sudo()
+
+    timeout_cb.connect("changed", timeout_changed)
+    share_sw.connect("notify::active", lambda *_: apply_sudo())
+    forget = Gtk.Button(label="Forget now")
+    forget.connect("clicked", lambda *_: subprocess.Popen(["sudo", "-k"]))
+    sudo_sec.row("Remember administrator password for", timeout_cb,
+                 "How long sudo keeps your password. Applies to the terminal and to AI commands.")
+    sudo_sec.row("Share the window between terminals", share_sw,
+                 "Recommended: authenticate once and every terminal (and the AI) reuses it.")
+    sudo_sec.row("Forget the saved password", forget,
+                 "Clears the sudo timestamp immediately.")
+
     note = Gtk.Label(xalign=0)
     note.set_line_wrap(True)
     note.set_max_width_chars(78)
@@ -716,6 +750,150 @@ def _set_autostart(entry, on: bool):
     cp["Desktop Entry"]["X-GNOME-Autostart-enabled"] = "true" if on else "false"
     with open(dst, "w", encoding="utf-8") as fh:
         cp.write(fh, space_around_delimiters=False)
+
+
+def _pkexec_power(kind: str, value: str):
+    subprocess.Popen(["pkexec", "ou-power", kind, value],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _power_combo(current: str, options, on_change):
+    cb = Gtk.ComboBoxText()
+    for value, label in options:
+        cb.append(value, label)
+    if not cb.set_active_id(current):
+        cb.set_active(0)
+    cb.connect("changed", lambda w: w.get_active_id() and on_change(w.get_active_id()))
+    return cb
+
+
+def power_page(cfg):
+    p = Page("Power Management", "Control screen blanking and what happens when the computer is left idle.")
+
+    br = power.brightness()
+    if br.get("available"):
+        s0 = p.section("Brightness")
+        slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        slider.set_value(float(br.get("percent", 50)))
+        slider.set_digits(0)
+        slider.set_value_pos(Gtk.PositionType.RIGHT)
+        slider.set_size_request(220, -1)
+        guard = {"busy": False}
+        def on_brightness(w):
+            if not guard["busy"]:
+                power.set_brightness(int(round(w.get_value())))
+        slider.connect("value-changed", on_brightness)
+        def sync_brightness():
+            if not slider.is_focus():
+                cur = power.brightness()
+                if cur.get("available") and abs(float(cur.get("percent", 0)) - slider.get_value()) >= 1:
+                    guard["busy"] = True
+                    slider.set_value(float(cur.get("percent", 0)))
+                    guard["busy"] = False
+            return True
+        GLib.timeout_add_seconds(2, sync_brightness)
+        s0.row("Screen brightness", slider,
+               "Shared with the Quick Panel brightness slider - both read and write the same hardware.")
+
+    s = p.section("Display")
+    s.row("Turn off monitor after", scale(cfg, "power.monitor_off_min", 0, 120, 1, 10),
+          "Minutes of inactivity before the screen sleeps. 0 keeps it on forever. "
+          "Applied immediately and at every login.")
+    if power.has_battery():
+        s.row("On battery, turn off monitor after", scale(cfg, "power.monitor_off_min_battery", 0, 120, 1, 0),
+              "0 = use the value above.")
+    s.row("Dim before turning off", switch(cfg, "power.dim_before_off", True),
+          "Fades the screen 45 seconds before it sleeps.")
+    s.row("Dim level", scale(cfg, "power.dim_level", 5, 80, 5, 20), "Percent brightness while dimmed.")
+    btn = Gtk.Button(label="Apply now")
+    btn.connect("clicked", lambda *_: power.apply_display())
+    s.row("Screen blanking", btn, "Re-applies the monitor timeout to this session.")
+
+    s2 = p.section("Lock screen")
+    s2.row("Lock after", scale(cfg, "power.lock_min", 0, 120, 1, 0),
+           "Minutes of inactivity (0 = never). Uses light-locker.")
+    s2.row("Also blank the screen when locking", switch(cfg, "power.blank_on_lock", True),
+           "Turns the display off as soon as the screen is locked.")
+
+    actions = [("nothing", "Do nothing"), ("lock", "Lock the screen"), ("suspend", "Suspend")]
+    if power.can_hibernate():
+        actions.append(("hibernate", "Hibernate"))
+    actions.append(("shutdown", "Shut down"))
+
+    s3 = p.section("Idle action")
+    s3.row("When idle for", scale(cfg, "power.idle_min", 0, 240, 1, 0),
+           "Minutes of inactivity (0 = never).")
+    s3.row("Do this", combo(cfg, "power.idle_action", actions, "nothing"),
+           "Runs once the idle time above is reached. Please save your work first.")
+
+    if power.has_lid() or power.has_power_button():
+        s4 = p.section("Hardware buttons")
+        logind = power.read_logind()
+        if power.has_lid():
+            s4.row("When the lid is closed",
+                   _power_combo(logind["lid"] or "suspend",
+                                [("suspend", "Suspend")]
+                                + ([("hibernate", "Hibernate")] if power.can_hibernate() else [])
+                                + [("poweroff", "Shut down"), ("ignore", "Do nothing")],
+                                lambda v: _pkexec_power("lid", v)),
+                   "A lid switch was detected. Applies immediately (logind reload).")
+        if power.has_power_button():
+            s4.row("When the power button is pressed",
+                   _power_combo(logind["powerkey"] or "poweroff",
+                                [("poweroff", "Shut down"), ("suspend", "Suspend")]
+                                + ([("hibernate", "Hibernate")] if power.can_hibernate() else [])
+                                + [("ignore", "Do nothing")],
+                                lambda v: _pkexec_power("powerkey", v)),
+                   "An ACPI power button was detected. Applies immediately (logind reload).")
+
+    if power.has_battery():
+        s5 = p.section("Battery")
+        s5.row("On battery, idle action after", scale(cfg, "power.idle_min_battery", 0, 240, 1, 0),
+               "Minutes. 0 = use the idle time above.")
+        s5.row("On battery, do this", combo(cfg, "power.idle_action_battery", actions, "nothing"),
+               "Overrides the idle action while unplugged.")
+        s5.row("Low battery warning at", scale(cfg, "power.battery_warn", 0, 50, 1, 15),
+               "Percent. Shows a notification, at most every 10 minutes.")
+        s5.row("Critical battery at", scale(cfg, "power.battery_critical", 0, 30, 1, 5), "Percent.")
+        s5.row("Critical battery action",
+               combo(cfg, "power.battery_action", actions, "suspend"),
+               "Runs when the critical level is reached while on battery.")
+
+    if power.has_ppd():
+        s6 = p.section("CPU power profile")
+        profiles = power.ppd_profiles()
+        cb = Gtk.ComboBoxText()
+        for prof in profiles:
+            cb.append(prof, prof.replace("-", " ").title())
+        cb.set_active_id(power.ppd_current())
+        cb.connect("changed", lambda w: w.get_active_id() and power.ppd_set(w.get_active_id()))
+        s6.row("Profile", cb, "Balanced, performance or power saver (power-profiles-daemon).")
+
+    if power.charge_limit_paths():
+        s7 = p.section("Battery care")
+        box = Gtk.Box(spacing=6)
+        limit = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 50, 100, 5)
+        cur = power.charge_limit()
+        if cur is not None:
+            limit.set_value(cur)
+        limit.set_value_pos(Gtk.PositionType.RIGHT)
+        limit.set_size_request(180, -1)
+        apply_btn = Gtk.Button(label="Apply")
+        apply_btn.connect("clicked", lambda *_: subprocess.Popen(
+            ["pkexec", "ou-power", "charge-limit", str(int(limit.get_value()))]))
+        box.pack_start(limit, False, False, 0)
+        box.pack_start(apply_btn, False, False, 0)
+        s7.row("Charge limit", box,
+               "Stops charging at this percentage to extend battery life.")
+
+    note = Gtk.Label(xalign=0)
+    note.set_line_wrap(True)
+    note.set_markup("<small>Idle detection uses <tt>xprintidle</tt>. "
+                    "Suspend and shut down go through systemd and may be blocked by "
+                    "apps that hold an inhibitor (e.g. a video player). Idle actions are "
+                    "skipped while an app holds an idle inhibitor.</small>")
+    p.box.pack_start(note, False, False, 0)
+    return p
 
 
 def startup(cfg):
