@@ -42,9 +42,9 @@ def main(argv) -> int:
     shared = len(argv) < 4 or argv[3] not in ("0", "false", "no")
 
     text = (
-        "# Written by OU Settings (ou-sudo)\\n"
-        f"Defaults timestamp_type={'global' if shared else 'tty'}\\n"
-        f"Defaults timestamp_timeout={minutes}\\n"
+        "# Written by OU Settings (ou-sudo)\n"
+        f"Defaults timestamp_type={'global' if shared else 'tty'}\n"
+        f"Defaults timestamp_timeout={minutes}\n"
     )
     tmp = None
     try:

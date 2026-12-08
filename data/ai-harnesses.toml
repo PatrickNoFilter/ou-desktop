@@ -1,0 +1,137 @@
+# AI harnesses offered by `ou-ai` and the Quick Panel's AI page.
+#
+# Nothing here is bundled in the ISO: each entry installs on demand into the
+# user's home.  Keep `install`/`auth`/`update`/`uninstall` as the vendor
+# documents them - verify on the homepage before changing a command.
+#
+# Fields:
+#   name, description, homepage, command  (the executable to check for)
+#   install, auth, update, uninstall, check
+
+[opencode]
+name = "OpenCode"
+description = "AI coding agent for the terminal"
+homepage = "https://opencode.ai"
+command = "opencode"
+install = "curl -fsSL https://opencode.ai/install | bash"
+auth = "opencode auth login"
+check = "opencode --version"
+update = "opencode upgrade"
+
+[hermes]
+name = "Hermes"
+description = "Nous Research agent"
+homepage = "https://hermes-agent.nousresearch.com"
+command = "hermes"
+launch = "hermes --tui"
+install = "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash"
+auth = "hermes setup"
+check = "hermes --version"
+update = "hermes update"
+
+[freebuff]
+name = "Freebuff"
+description = "Free, ad-supported coding agent by Codebuff"
+homepage = "https://freebuff.com"
+command = "freebuff"
+install = "npm install -g freebuff"
+check = "freebuff --version"
+
+[codebuddy]
+name = "CodeBuddy"
+description = "Tencent's terminal coding assistant"
+homepage = "https://codebuddy.ai"
+command = "codebuddy"
+install = "npm install -g @tencent-ai/codebuddy-code"
+check = "codebuddy --version"
+
+[antigravity]
+name = "Antigravity"
+description = "Google Antigravity agent harness"
+homepage = "https://antigravity.google"
+command = "agy"
+install = "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+check = "agy --version"
+
+[deepseek]
+name = "DeepSeek Harness"
+description = "DeepSeek's plugin-based agent harness"
+homepage = "https://github.com/deepseek-ai/deepseek-harness"
+command = "dsh"
+install = "npm install -g @deepseek-ai/dsh"
+check = "dsh --version"
+
+[t3code]
+name = "T3 Code"
+description = "Desktop control plane for coding agents"
+homepage = "https://t3.codes"
+command = "t3"
+kind = "desktop"
+install = "curl -fsSL https://t3.codes/install.sh | sh"
+check = "t3 --version"
+
+[claude]
+name = "Claude Code"
+description = "Anthropic's coding agent"
+homepage = "https://code.claude.com"
+command = "claude"
+install = "curl -fsSL https://claude.ai/install.sh | bash"
+auth = "claude auth login"
+check = "claude --version"
+
+[codex]
+name = "Codex CLI"
+description = "OpenAI's coding agent"
+homepage = "https://developers.openai.com/codex"
+command = "codex"
+install = "npm install -g @openai/codex"
+auth = "codex login"
+check = "codex --version"
+
+[gemini]
+name = "Gemini CLI"
+description = "Google's terminal agent"
+homepage = "https://github.com/google-gemini/gemini-cli"
+command = "gemini"
+install = "npm install -g @google/gemini-cli"
+check = "gemini --version"
+
+[qwen]
+name = "Qwen Code"
+description = "Alibaba's coding agent"
+homepage = "https://github.com/QwenLM/qwen-code"
+command = "qwen"
+install = "npm install -g @qwen-code/qwen-code"
+check = "qwen --version"
+
+[copilot]
+name = "GitHub Copilot CLI"
+description = "GitHub's terminal agent"
+homepage = "https://github.com/github/copilot-cli"
+command = "copilot"
+install = "npm install -g @github/copilot"
+check = "copilot --version"
+
+[amp]
+name = "Amp"
+description = "Sourcegraph's coding agent"
+homepage = "https://ampcode.com"
+command = "amp"
+install = "npm install -g @sourcegraph/amp"
+check = "amp --version"
+
+[cursor]
+name = "Cursor CLI"
+description = "Cursor's terminal agent"
+homepage = "https://cursor.com/cli"
+command = "cursor-agent"
+install = "curl https://cursor.com/install -fsS | bash"
+check = "cursor-agent --version"
+
+[crush]
+name = "Crush"
+description = "Charm's glamorous coding agent"
+homepage = "https://github.com/charmbracelet/crush"
+command = "crush"
+install = "go install github.com/charmbracelet/crush@latest"
+check = "crush --version"

@@ -70,7 +70,7 @@ find "$LIB" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 chmod -R a+rX "$LIB/oudesktop"
 rm -rf "$SHARE/data" "$SHARE/wallpapers"; cp -r "$SRC/data" "$SHARE/data"; cp -r "$SRC/wallpapers" "$SHARE/wallpapers"
 rm -f "$SHARE/data/ou-desktop.desktop" "$SHARE/data/ou-settings.desktop"
-for b in ou-session ou-shell ou-settings ou-screenshot ou-autologin ou-account ou-tile ou-power ou-sudo ou-sudo-auth; do install -m 0755 "$SRC/bin/$b" "$BIN/$b"; done
+for b in ou-session ou-shell ou-settings ou-screenshot ou-autologin ou-account ou-tile ou-power ou-sudo ou-sudo-auth ou-ai; do install -m 0755 "$SRC/bin/$b" "$BIN/$b"; done
 
 # PolicyKit knows /usr/local/bin/ou-account and the account change needs one
 # password prompt.  The helper refuses to run for anyone but the caller.

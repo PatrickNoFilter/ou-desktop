@@ -75,13 +75,13 @@ def main(argv) -> int:
     try:
         os.makedirs(os.path.dirname(CONF), exist_ok=True)
         with open(CONF, "w", encoding="utf-8") as fh:
-            fh.write("# Written by OU Settings (ou-power)\\n[Login]\\n")
+            fh.write("# Written by OU Settings (ou-power)\n[Login]\n")
             if values["lid"]:
-                fh.write(f"HandleLidSwitch={values['lid']}\\n")
-                fh.write(f"HandleLidSwitchExternalPower={values['lid']}\\n")
-                fh.write(f"HandleLidSwitchDocked=ignore\\n")
+                fh.write(f"HandleLidSwitch={values['lid']}\n")
+                fh.write(f"HandleLidSwitchExternalPower={values['lid']}\n")
+                fh.write(f"HandleLidSwitchDocked=ignore\n")
             if values["powerkey"]:
-                fh.write(f"HandlePowerKey={values['powerkey']}\\n")
+                fh.write(f"HandlePowerKey={values['powerkey']}\n")
         # logind may support reload; otherwise it applies on the next boot
         subprocess.run(["systemctl", "reload", "systemd-logind"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)

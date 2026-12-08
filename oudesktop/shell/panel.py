@@ -15,6 +15,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Wnck  # noqa: E402
 
 from .. import icons, tiling, util  # noqa: E402
 from . import common  # noqa: E402
+from .aipanel import AiPanel  # noqa: E402
 
 TASK_TYPES = (Wnck.WindowType.NORMAL, Wnck.WindowType.DIALOG, Wnck.WindowType.UTILITY)
 
@@ -214,6 +215,16 @@ class Panel(Gtk.Window):
         self.tray_box = Gtk.Box(spacing=0)
         right.pack_start(self.tray_box, False, False, 0)
 
+        self.ai_btn = Gtk.Button()
+        self.ai_btn.set_relief(Gtk.ReliefStyle.NONE)
+        ai_label = Gtk.Label()
+        ai_label.set_markup('<span foreground="#ffffff" weight="bold">AI</span>')
+        self.ai_btn.add(ai_label)
+        self.ai_btn.set_tooltip_text("AI agents")
+        self.ai_btn.connect("clicked", lambda *_: self.toggle_ai())
+        right.pack_start(self.ai_btn, False, False, 0)
+        self.ai_panel = AiPanel(self.shell)
+
         self.status_btn = Gtk.ToggleButton()
         self.status_btn.set_relief(Gtk.ReliefStyle.NONE)
         self.status_btn.get_style_context().add_class("status-cluster")
@@ -250,6 +261,15 @@ class Panel(Gtk.Window):
         root.show_all()
         self.i_dnd.set_no_show_all(True)
         self.badge.set_no_show_all(True)
+
+    def toggle_ai(self):
+        if self.ai_panel.get_visible():
+            self.ai_panel.hide()
+            return
+        self.ai_panel.refresh()
+        self.ai_panel.position_near(self)
+        self.ai_panel.show_all()
+        self.ai_panel.present()
 
     def _menu_btn_press(self, _w, ev):
         if ev.button == 3:

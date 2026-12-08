@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""ou-ai: install and manage AI harnesses for OU Desktop.
+
+Usage:
+  ou-ai list
+  ou-ai show <name>
+  ou-ai install|auth|update|remove <name>
+  ou-ai default [<name>]
+  ou-ai launch [<name>]
+  ou-ai manifest
+
+Harnesses come from data/ai-harnesses.toml.  When there is no terminal
+(the Quick Panel calls this), the action is re-run inside OU Terminal.
+"""
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+here = os.path.dirname(os.path.realpath(__file__))
+for cand in (os.path.join(here, ".."), os.path.join(here, "..", "lib", "ou-desktop"),
+             "/usr/local/lib/ou-desktop", "/usr/lib/ou-desktop"):
+    if os.path.isdir(os.path.join(cand, "oudesktop")):
+        sys.path.insert(0, os.path.realpath(cand))
+        break
+
+from oudesktop import ai  # noqa: E402
+
+
+def usage() -> int:
+    print(__doc__.strip())
+    return 0 if len(sys.argv) <= 1 else 2
+
+
+def open_terminal(argv: list[str]) -> bool:
+    """Re-run argv in a terminal when we have no TTY (Quick Panel)."""
+    term = shutil.which("x-terminal-emulator")
+    if not term:
+        return False
+    fd, path = tempfile.mkstemp(prefix="ou-ai-", suffix=".sh")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("#!/bin/sh\n")
+        fh.write(" ".join(shlex.quote(a) for a in argv) + "\n")
+        fh.write("echo\nexec /bin/bash -i\n")
+    os.chmod(path, 0o700)
+    subprocess.Popen([term], env=dict(os.environ, SHELL=path))
+    return True
+
+
+def print_list() -> int:
+    entries = ai.harnesses()
+    if not entries:
+        print(f"no manifest found (looked for {ai.manifest_path() or 'ai-harnesses.toml'})")
+        return 1
+    width = max(len(e["name"]) for e in entries) + 2
+    for entry in entries:
+        ok = ai.installed(entry)
+        status = "installed" if ok else "missing"
+        extra = ai.version(entry) if ok else entry.get("description", "")
+        star = "*" if entry["id"] == ai.default_agent() else " "
+        print(f"{star} {entry['name']:<{width}} {status:<9} {extra}")
+    return 0
+
+
+def print_show(entry: dict) -> int:
+    print(f"{entry['name']}  ({entry['id']})")
+    for key in ("description", "homepage", "kind", "command", "launch"):
+        if entry.get(key):
+            print(f"  {key:<11} {entry[key]}")
+    print(f"  installed   {'yes' if ai.installed(entry) else 'no'}")
+    ver = ai.version(entry)
+    if ver:
+        print(f"  version     {ver}")
+    for action in ("install", "auth", "update", "remove"):
+        cmd = ai.command_for(entry, action)
+        if cmd:
+            print(f"  {action:<11} {cmd}")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 2:
+        return usage()
+    command = argv[1]
+
+    if command == "manifest":
+        print(ai.manifest_path() or "not found")
+        return 0
+
+    if command == "list":
+        return print_list()
+
+    if command == "default":
+        if len(argv) > 2:
+            entry = ai.get(argv[2])
+            if not entry:
+                print(f"unknown harness: {argv[2]}")
+                return 2
+            ai.set_default(entry["id"])
+        current = ai.default_agent()
+        print(current or "no default agent")
+        return 0
+
+    if command not in ("show", "install", "auth", "update", "remove", "launch"):
+        return usage()
+
+    name = argv[2] if len(argv) > 2 else ai.default_agent()
+    entry = ai.get(name) if name else None
+    if not entry:
+        print(f"unknown harness: {name}" if name else "no default agent; run: ou-ai default <name>")
+        return 2
+
+    if command == "show":
+        return print_show(entry)
+
+    # Actions that may need an interactive terminal.
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        if open_terminal([os.path.realpath(argv[0])] + argv[1:]):
+            return 0
+
+    if command == "launch":
+        if not ai.installed(entry):
+            print(f"{entry['name']} is not installed; run: ou-ai install {entry['id']}")
+            return 1
+        cmd = ai.launch_command(entry)
+        print(f"$ {cmd}", flush=True)
+        return subprocess.call(cmd, shell=True)
+
+    return ai.run(entry, command)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

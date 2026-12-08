@@ -19,7 +19,7 @@ from ..services import Services  # noqa: E402
 from ..sni import StatusNotifier  # noqa: E402
 from ..theme import Appearance  # noqa: E402
 
-TOGGLES = {"launcher", "quick", "calendar", "wifi", "bluetooth", "sound", "notifications", "dnd"}
+TOGGLES = {"launcher", "quick", "calendar", "wifi", "bluetooth", "sound", "notifications", "dnd", "ai"}
 
 SHORTCUTS = {
     "<Super>space": "ou-shell --toggle launcher",
@@ -107,6 +107,9 @@ class ShellApp(Gtk.Application):
             self.quick.toggle("calendar")
         elif what in ("wifi", "bluetooth", "sound"):
             self.quick.toggle({"bluetooth": "bt"}.get(what, what))
+        elif what == "ai":
+            self.launcher.close_launcher()
+            self.panel.toggle_ai()
         elif what == "dnd":
             self.notifier.set_dnd(not self.notifier.dnd)
         elif what == "lock":
