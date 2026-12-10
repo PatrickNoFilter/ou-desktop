@@ -120,6 +120,8 @@ def set_airplane(on: bool) -> None:
 
 # -- session actions -------------------------------------------------------
 def lock() -> None:
+    if util.is_live():
+        return  # the live session must never ask for a password
     for cmd in (["xflock4"], ["light-locker-command", "-l"], ["xdg-screensaver", "lock"],
                 ["loginctl", "lock-session"], ["dm-tool", "lock"]):
         if util.have(cmd[0]) and util.run(cmd, timeout=5).returncode == 0:

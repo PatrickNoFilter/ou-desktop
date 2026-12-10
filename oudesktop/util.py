@@ -39,6 +39,11 @@ def log(*args) -> None:
     print("[ou-shell]", *args, file=sys.stderr, flush=True)
 
 
+def is_live() -> bool:
+    """True when running from the live ISO (never lock the screen there)."""
+    return os.path.exists("/run/live/medium") or os.path.exists("/lib/live/mount")
+
+
 def have(cmd: str) -> bool:
     return shutil.which(cmd) is not None
 

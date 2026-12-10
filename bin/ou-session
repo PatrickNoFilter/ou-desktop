@@ -37,6 +37,9 @@ def have(cmd):
     return shutil.which(cmd) is not None
 
 
+LIVE = os.path.exists("/run/live/medium") or os.path.exists("/lib/live/mount")
+
+
 # --- environment -----------------------------------------------------------------------------
 def setup_env():
     env = os.environ
@@ -156,6 +159,8 @@ def autostart_entries(own_names):
                 continue
             seen.add(base)
             stem = base[:-8]
+            if LIVE and stem == "light-locker":
+                continue  # no screen locking in the live session
             cp = configparser.RawConfigParser(strict=False)
             cp.optionxform = str
             try:

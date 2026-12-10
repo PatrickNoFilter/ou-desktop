@@ -289,6 +289,8 @@ def idle_seconds() -> float:
 
 
 def lock_screen() -> None:
+    if util.is_live():
+        return  # never lock the live session
     for argv in (
         ["light-locker-command", "-l"],
         ["xflock4"],
