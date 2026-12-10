@@ -631,6 +631,22 @@ def account(cfg):
                "Automatic login cannot unlock a keyring, so apps may still ask for the "
                "password that protects your saved keys.")
 
+    # --- screen lock bypass ---------------------------------------------------
+    lock_sec = p.section("Screen lock")
+    skip_sw = Gtk.Switch()
+    skip_sw.set_active(bool(cfg.get("security.skip_login_on_blank", False)))
+
+    def skip_changed(w, _p):
+        cfg.set("security.skip_login_on_blank", w.get_active())
+        if w.get_active():
+            subprocess.Popen(["pkill", "-x", "light-locker"])
+        elif shutil.which("light-locker"):
+            subprocess.Popen(["light-locker"])
+
+    skip_sw.connect("notify::active", skip_changed)
+    lock_sec.row("Skip the password after the screen turns off or locks", skip_sw,
+                 "No login page after monitor off / lock screen. Also stops light-locker.")
+
     # --- administrator (sudo) credential window -------------------------------
     sudo_sec = p.section("Administrator access")
     timeout_cb = Gtk.ComboBoxText()

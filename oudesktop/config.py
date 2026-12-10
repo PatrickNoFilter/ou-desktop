@@ -96,6 +96,7 @@ DEFAULTS = {
     "security": {
         "sudo_timeout": 60,            # minutes; -1 = until reboot, 0 = always ask
         "sudo_global": True,           # share the sudo timestamp between terminals
+        "skip_login_on_blank": False,  # never lock after screen off / lock screen
     },
     "tiling": {
         "gap": 8,                      # pixels between tiled windows, and around them

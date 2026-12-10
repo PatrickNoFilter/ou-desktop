@@ -159,8 +159,19 @@ def autostart_entries(own_names):
                 continue
             seen.add(base)
             stem = base[:-8]
-            if LIVE and stem == "light-locker":
-                continue  # no screen locking in the live session
+            if stem == "light-locker":
+                skip = LIVE
+                if not skip:
+                    try:
+                        import json as _json
+                        _cfg = _json.load(open(os.path.join(
+                            os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+                            "ou-desktop", "config.json")))
+                        skip = bool(_cfg.get("security", {}).get("skip_login_on_blank"))
+                    except (OSError, ValueError):
+                        skip = False
+                if skip:
+                    continue  # no screen locking in the live session or on request
             cp = configparser.RawConfigParser(strict=False)
             cp.optionxform = str
             try:

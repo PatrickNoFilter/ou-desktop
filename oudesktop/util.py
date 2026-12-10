@@ -39,6 +39,19 @@ def log(*args) -> None:
     print("[ou-shell]", *args, file=sys.stderr, flush=True)
 
 
+def skip_login_on_blank() -> bool:
+    """True when the user asked not to be locked after screen off / lock."""
+    import json
+    path = os.path.join(
+        os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+        "ou-desktop", "config.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return bool(json.load(fh).get("security", {}).get("skip_login_on_blank", False))
+    except (OSError, ValueError):
+        return False
+
+
 def is_live() -> bool:
     """True when running from the live ISO (never lock the screen there)."""
     return os.path.exists("/run/live/medium") or os.path.exists("/lib/live/mount")

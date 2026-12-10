@@ -247,20 +247,25 @@ class Panel(Gtk.Window):
         self.i_dnd = icons.Icon("bell-off", 14)
         self.clock_label = Gtk.Label()
         self.clock_label.get_style_context().add_class("clock")
-        self.badge = Gtk.Box()
-        self.badge.get_style_context().add_class("badge")
-        self.badge.set_valign(Gtk.Align.CENTER)
         cb.pack_start(self.i_dnd, False, False, 0)
         cb.pack_start(self.clock_label, False, False, 0)
-        cb.pack_start(self.badge, False, False, 0)
         self.clock_btn.add(cb)
         self.clock_btn.connect("button-press-event", lambda _w, ev: (self.shell.toggle_quick("calendar"), True)[1])
         right.pack_start(self.clock_btn, False, False, 0)
+
+        self.power_btn = Gtk.Button()
+        self.power_btn.set_relief(Gtk.ReliefStyle.NONE)
+        self.power_btn.add(icons.Icon("power", 16))
+        self.power_btn.set_tooltip_text("Power")
+        self.power_btn.connect(
+            "button-press-event",
+            lambda w, ev: (common.power_menu(self.shell, w), True)[1] if ev.button == 1 else False,
+        )
+        right.pack_start(self.power_btn, False, False, 0)
         root.pack_end(right, False, False, 0)
         self.right_box = right
         root.show_all()
         self.i_dnd.set_no_show_all(True)
-        self.badge.set_no_show_all(True)
 
     def toggle_ai(self):
         if self.ai_panel.get_visible():
@@ -339,9 +344,7 @@ class Panel(Gtk.Window):
         return True
 
     def _update_badge(self):
-        n = self.shell.notifier
-        self.badge.set_visible(n.count > 0)
-        self.i_dnd.set_visible(n.dnd)
+        self.i_dnd.set_visible(self.shell.notifier.dnd)
 
     # -- status cluster -------------------------------------------------------------
     def _update_status(self):
