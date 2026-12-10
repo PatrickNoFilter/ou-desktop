@@ -196,7 +196,7 @@ class Desktop(Gtk.Window):
             full = self._trash_has_items()
             extra = [("Empty Trash", self._empty_trash)] if full else []
             out.append(("Trash", Gio.ThemedIcon.new("user-trash-full" if full else "user-trash"),
-                        lambda: util.spawn(["xdg-open", "trash:///"]), extra))
+                        self._open_trash, extra))
         if c.get("show_files", True) and os.path.isdir(self._dir):
             try:
                 names = sorted(os.listdir(self._dir), key=str.lower)
@@ -209,6 +209,11 @@ class Desktop(Gtk.Window):
                 gf = Gio.File.new_for_path(path)
                 label, icon = name, None
                 if name.endswith(".desktop"):
+                    if not os.access(path, os.X_OK):
+                        try:  # desktop files must be executable to launch
+                            os.chmod(path, os.stat(path).st_mode | 0o111)
+                        except OSError:
+                            pass
                     try:
                         app = Gio.DesktopAppInfo.new_from_filename(path)
                     except TypeError:       # PyGObject raises instead of returning None
@@ -216,7 +221,7 @@ class Desktop(Gtk.Window):
                     if app is None:
                         continue
                     label, icon = app.get_name(), app.get_icon()
-                    act = (lambda a=app: a.launch([], Gdk.Display.get_default().get_app_launch_context()))
+                    act = (lambda a=app, line=app.get_commandline() or "": self._launch_desktop(line, a))
                 else:
                     try:
                         info = gf.query_info("standard::icon,standard::display-name", 0, None)
@@ -305,16 +310,40 @@ class Desktop(Gtk.Window):
         util.in_thread(work, done=lambda _res: self._queue_icons())
 
     @staticmethod
+    def _launch_desktop(exec_line: str, app) -> None:
+        """Launch a .desktop file even when GVFS has not marked it trusted.
+
+        DesktopAppInfo.launch() refuses untrusted files, and the live
+        installer shortcut cannot carry per-user trust metadata, so its Exec
+        line is run directly (the shortcut is executable).
+        """
+        import shlex
+        import subprocess
+        args = [a for a in shlex.split(exec_line or "") if not a.startswith("%")]
+        if args:
+            try:
+                subprocess.Popen(args, start_new_session=True)
+                return
+            except OSError:
+                pass
+        try:
+            app.launch([], Gdk.Display.get_default().get_app_launch_context())
+        except GLib.Error:
+            pass
+
+    def _open_trash(self):
+        # open the freedesktop trash folder directly: no gvfs/trash URI needed
+        path = os.path.join(GLib.get_home_dir(), ".local/share/Trash/files")
+        try:
+            os.makedirs(path, exist_ok=True)
+        except OSError:
+            pass
+        util.spawn(["xdg-open", path])
+
+    @staticmethod
     def _trash_has_items() -> bool:
-        # trash::item_count is not reliable (gvfs can report 0 for a non-empty
-        # trash), so look for at least one entry instead.
+        info = os.path.join(GLib.get_home_dir(), ".local/share/Trash/info")
         try:
-            it = Gio.File.new_for_uri("trash:///").enumerate_children("standard::name", 0, None)
-        except GLib.Error:
+            return any(name.endswith(".trashinfo") for name in os.listdir(info))
+        except OSError:
             return False
-        try:
-            return it.next_file(None) is not None
-        except GLib.Error:
-            return False
-        finally:
-            it.close(None)

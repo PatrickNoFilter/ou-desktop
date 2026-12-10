@@ -224,6 +224,10 @@ def main():
         comps.append(Component(wm_name, wm_cmd))
     else:
         log("ERROR: no window manager found (install xfwm4)")
+    # Panel/dock translucency needs a compositing manager; xcompmgr exits
+    # harmlessly when one (e.g. xfwm4) is already running.
+    if cfg.get("windows", {}).get("compositing", True) and have("xcompmgr"):
+        comps.append(Component("compositor", ["xcompmgr", "-n"], restart=False))
     agent = find_polkit_agent()
     if agent:
         comps.append(Component("polkit-agent", agent))

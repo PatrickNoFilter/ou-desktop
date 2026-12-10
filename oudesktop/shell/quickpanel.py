@@ -164,6 +164,9 @@ class QuickPanel(Gtk.Window):
         self.set_accept_focus(True)
         self.get_style_context().add_class("ou-qs")
         common.enable_rgba(self)
+        self._pointer_inside = False
+        self.connect("enter-notify-event", lambda *_: setattr(self, "_pointer_inside", True))
+        self.connect("leave-notify-event", lambda *_: setattr(self, "_pointer_inside", False))
         self.connect("focus-out-event", self._focus_out)
         self.connect("key-press-event", lambda _w, ev: (self.close_panel(), True)[1] if ev.keyval == Gdk.KEY_Escape else False)
         self.connect("delete-event", lambda *_: (self.close_panel(), True)[1])
@@ -221,15 +224,22 @@ class QuickPanel(Gtk.Window):
         self.batt_chip.set_valign(Gtk.Align.CENTER)
         self.batt_chip.set_no_show_all(True)
         hb.pack_start(self.batt_chip, False, False, 4)
+        hb.pack_start(round_button("calendar", "Calendar", lambda _b: self._toggle_calendar()), False, False, 0)
         hb.pack_start(round_button("gear", "OU Settings", lambda _b: (self.close_panel(), common.open_settings())), False, False, 0)
         hb.pack_start(round_button("power", "Power", lambda b: common.power_menu(self.shell, b)), False, False, 0)
         head.pack_end(hb, False, False, 0)
         page.pack_start(head, False, False, 0)
 
-        # the calendar lives in the main panel, merged with the clock
+        # the calendar lives in the main panel, merged with the clock; it is
+        # a "peek": shown on demand and hidden again after two seconds
         self.main_calendar = Gtk.Calendar()
         self.main_calendar.set_margin_top(4)
-        page.pack_start(self.main_calendar, False, False, 0)
+        self.calendar_revealer = Gtk.Revealer()
+        self.calendar_revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        self.calendar_revealer.add(self.main_calendar)
+        self.calendar_revealer.set_reveal_child(False)
+        page.pack_start(self.calendar_revealer, False, False, 0)
+
 
         self.grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
         page.pack_start(self.grid, False, False, 0)
@@ -937,6 +947,10 @@ class QuickPanel(Gtk.Window):
         self.main_calendar.select_month(now.tm_mon - 1, now.tm_year)
         self.main_calendar.select_day(now.tm_mday)
 
+    def _toggle_calendar(self) -> None:
+        self._sync_calendar()
+        self.calendar_revealer.set_reveal_child(not self.calendar_revealer.get_reveal_child())
+
     # ------------------------------------------------------------------ show / hide
     def _avail_height(self) -> int:
         g = common.geometry()
@@ -1002,6 +1016,7 @@ class QuickPanel(Gtk.Window):
     def close_panel(self):
         if not self.is_visible():
             return
+        self.calendar_revealer.set_reveal_child(False)
         self._hidden_at = time.monotonic()
         self.hide()
         self.shell.panel.set_quick_active(None)
@@ -1030,7 +1045,11 @@ class QuickPanel(Gtk.Window):
             # focus may be inside a popup menu opened from this window
             if Gtk.grab_get_current() is not None:
                 return False
+            # or the pointer is still on the panel (e.g. clicking the calendar):
+            # a transient focus-out must not hide what the user is using
+            if self._pointer_inside:
+                return False
             self.close_panel()
             return False
-        GLib.timeout_add(120, check)
+        GLib.timeout_add(300, check)
         return False
