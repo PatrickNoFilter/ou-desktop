@@ -331,6 +331,7 @@ class QuickPanel(Gtk.Window):
             "screenshot": ("Screenshot", "camera", self._screenshot_with_panel, self._screenshot),
             "lock": ("Lock screen", "lock", None, lambda: (self.close_panel(), util.in_thread(__import__("oudesktop.backends.power", fromlist=["x"]).lock))),
             "sudo": ("Sudo", "lock", None, self._toggle_sudo),
+            "login": ("Login bypass", "lock", None, self._toggle_login_bypass),
         }
 
     def _sudo_active(self) -> bool:
@@ -345,6 +346,14 @@ class QuickPanel(Gtk.Window):
             ok = False
         self._sudo_state = ok
         return ok
+
+    def _toggle_login_bypass(self):
+        value = not bool(self.cfg.get("security.skip_login_on_blank", False))
+        self.cfg.set("security.skip_login_on_blank", value)
+        if value:
+            subprocess.Popen(["pkill", "-x", "light-locker"])
+        elif shutil.which("light-locker"):
+            subprocess.Popen(["light-locker"])
 
     def _toggle_sudo(self):
         if self._sudo_active():
@@ -461,6 +470,10 @@ class QuickPanel(Gtk.Window):
             active = self._sudo_active()
             t["sudo"].set_state(active, "Sudo", "Password remembered" if active else "Locked",
                                 "lock", True)
+        if "login" in t:
+            on = bool(self.cfg.get("security.skip_login_on_blank", False))
+            t["login"].set_state(on, "Login bypass",
+                                 "Password skipped" if on else "Password asked", "lock", True)
 
         self._updating = True
         try:

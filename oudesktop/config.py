@@ -19,7 +19,7 @@ CONFIG_DIR = os.path.join(GLib.get_user_config_dir(), "ou-desktop")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "config.json")
 
 TILE_IDS = ["wifi", "lan", "bluetooth", "sound", "ssh", "tailscale", "night", "dnd", "airplane", "screenshot", "lock"]
-DEFAULT_TILES = ["wifi", "lan", "bluetooth", "sound", "ssh", "tailscale", "night", "dnd", "airplane", "screenshot", "sudo"]
+DEFAULT_TILES = ["wifi", "lan", "bluetooth", "sound", "ssh", "tailscale", "night", "dnd", "airplane", "screenshot", "sudo", "login"]
 
 DEFAULTS = {
     "appearance": {

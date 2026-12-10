@@ -73,14 +73,15 @@ class AiPanel(Gtk.Window):
         gdk = panel.get_window()
         if gdk is None:
             return
-        origin = gdk.get_origin()
+        origin = gdk.get_origin() or (0, 0)
+        ox, oy = origin
         screen = gdk.get_screen()
         monitor = screen.get_monitor_geometry(screen.get_primary_monitor())
-        x = origin.x + gdk.get_width() - WIDTH - 8
-        if origin.y < monitor.height // 2:
-            y = origin.y + gdk.get_height() + 6
+        x = ox + gdk.get_width() - WIDTH - 8
+        if oy < monitor.height // 2:
+            y = oy + gdk.get_height() + 6
         else:
-            y = origin.y - HEIGHT - 6
+            y = oy - HEIGHT - 6
         x = max(monitor.x, min(x, monitor.x + monitor.width - WIDTH))
         y = max(monitor.y, min(y, monitor.y + monitor.height - HEIGHT))
         self.move(x, y)
