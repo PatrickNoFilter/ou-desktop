@@ -104,7 +104,7 @@ class ShellApp(Gtk.Application):
             self.quick.toggle("main")
         elif what == "calendar":
             self.launcher.close_launcher()
-            self.quick.toggle("calendar")
+            self.quick.toggle("main")
         elif what in ("wifi", "bluetooth", "sound"):
             self.quick.toggle({"bluetooth": "bt"}.get(what, what))
         elif what == "ai":

@@ -182,7 +182,6 @@ class QuickPanel(Gtk.Window):
         self._build_lan()
         self._build_bt()
         self._build_sound()
-        self._build_calendar()
         self.stack.show_all()
 
         for d in (self.svc.net, self.svc.bt, self.svc.audio, self.svc.power, self.svc.bright):
@@ -226,6 +225,11 @@ class QuickPanel(Gtk.Window):
         hb.pack_start(round_button("power", "Power", lambda b: common.power_menu(self.shell, b)), False, False, 0)
         head.pack_end(hb, False, False, 0)
         page.pack_start(head, False, False, 0)
+
+        # the calendar lives in the main panel, merged with the clock
+        self.main_calendar = Gtk.Calendar()
+        self.main_calendar.set_margin_top(4)
+        page.pack_start(self.main_calendar, False, False, 0)
 
         self.grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
         page.pack_start(self.grid, False, False, 0)
@@ -928,14 +932,10 @@ class QuickPanel(Gtk.Window):
             p.body.pack_start(eb, False, False, 0)
         p.body.show_all()
 
-    # ------------------------------------------------------------------ calendar page
-    def _build_calendar(self):
-        p = DetailPage(self, "Calendar", max_h=420)
-        cal = Gtk.Calendar()
-        cal.set_margin_bottom(6)
-        p.body.pack_start(cal, False, False, 0)
-        self.calendar = cal
-        self.stack.add_named(p, "calendar")
+    def _sync_calendar(self):
+        now = time.localtime()
+        self.main_calendar.select_month(now.tm_mon - 1, now.tm_year)
+        self.main_calendar.select_day(now.tm_mday)
 
     # ------------------------------------------------------------------ show / hide
     def _avail_height(self) -> int:
@@ -943,7 +943,7 @@ class QuickPanel(Gtk.Window):
         return max(300, g.height - int(self.cfg.get("panel.height", 34)) - 40)
 
     def show_page(self, page: str):
-        order = ["main", "wifi", "lan", "bt", "sound", "calendar"]
+        order = ["main", "wifi", "lan", "bt", "sound"]
         old = self.page
         self.page = page
         self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT if order.index(page) > order.index(old) and old == "main" else
@@ -963,9 +963,8 @@ class QuickPanel(Gtk.Window):
             self._lan_refresh()
         elif page == "sound":
             self._sound_refresh()
-        elif page == "calendar":
-            self.calendar.select_month(int(time.strftime("%m")) - 1, int(time.strftime("%Y")))
-            self.calendar.select_day(int(time.strftime("%d")))
+        elif page == "main":
+            self._sync_calendar()
         self.shell.panel.set_quick_active(page) if self.is_visible() else None
         GLib.idle_add(self._reposition)
 
@@ -1010,7 +1009,7 @@ class QuickPanel(Gtk.Window):
 
     def toggle(self, page: str = "main"):
         if self.is_visible():
-            if self.page == page or (page == "main" and self.page != "calendar"):
+            if self.page == page:
                 self.close_panel()
             else:
                 self.show_page(page)

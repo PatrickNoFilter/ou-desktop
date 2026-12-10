@@ -250,7 +250,7 @@ class Panel(Gtk.Window):
         cb.pack_start(self.i_dnd, False, False, 0)
         cb.pack_start(self.clock_label, False, False, 0)
         self.clock_btn.add(cb)
-        self.clock_btn.connect("button-press-event", lambda _w, ev: (self.shell.toggle_quick("calendar"), True)[1])
+        self.clock_btn.connect("button-press-event", lambda _w, ev: (self.shell.toggle_quick("main"), True)[1])
         right.pack_start(self.clock_btn, False, False, 0)
 
         self.power_btn = Gtk.Button()
@@ -381,7 +381,7 @@ class Panel(Gtk.Window):
 
     def set_quick_active(self, page: str | None):
         self.status_btn.set_active(page in ("main", "wifi", "lan", "bt", "sound"))
-        self.clock_btn.set_active(page == "calendar")
+        self.clock_btn.set_active(page == "main")
 
     # -- tray -------------------------------------------------------------------------
     def _tray_add(self, item):
