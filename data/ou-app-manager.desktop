@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=OU App Manager
+GenericName=Software Manager
+Comment=Install .deb packages and remove installed applications
+Exec=@BIN@ %f
+Icon=system-software-install
+Terminal=false
+Categories=System;PackageManager;Settings;
+MimeType=application/vnd.debian.binary-package;
+Keywords=deb;package;install;uninstall;remove;apt;software;
+StartupNotify=true

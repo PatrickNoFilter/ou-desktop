@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""OU App Manager: install .deb packages and remove installed applications."""
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for cand in (os.path.join(here, ".."), os.path.join(here, "..", "lib", "ou-desktop"),
+             "/usr/local/lib/ou-desktop", "/usr/lib/ou-desktop"):
+    if os.path.isdir(os.path.join(cand, "oudesktop")):
+        sys.path.insert(0, os.path.realpath(cand))
+        break
+
+from oudesktop.appmanager import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())

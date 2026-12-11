@@ -70,7 +70,7 @@ find "$LIB" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 chmod -R a+rX "$LIB/oudesktop"
 rm -rf "$SHARE/data" "$SHARE/wallpapers"; cp -r "$SRC/data" "$SHARE/data"; cp -r "$SRC/wallpapers" "$SHARE/wallpapers"
 rm -f "$SHARE/data/ou-desktop.desktop" "$SHARE/data/ou-settings.desktop"
-for b in ou-session ou-shell ou-settings ou-screenshot ou-autologin ou-account ou-tile ou-power ou-sudo ou-sudo-auth ou-ai; do install -m 0755 "$SRC/bin/$b" "$BIN/$b"; done
+for b in ou-session ou-shell ou-settings ou-screenshot ou-autologin ou-account ou-tile ou-power ou-sudo ou-sudo-auth ou-ai ou-app-manager; do install -m 0755 "$SRC/bin/$b" "$BIN/$b"; done
 
 # PolicyKit knows /usr/local/bin/ou-account and the account change needs one
 # password prompt.  The helper refuses to run for anyone but the caller.
@@ -86,6 +86,7 @@ if [ "$USER_MODE" = 0 ]; then
   chmod 0644 /usr/share/polkit-1/actions/org.oulinux.ou-sudo.policy
 fi
 sed "s|@PREFIX@|$PREFIX|g" "$SRC/data/ou-settings.desktop" > "$APPS/ou-settings.desktop"
+sed "s|@BIN@|$BIN|g" "$SRC/data/ou-app-manager.desktop" > "$APPS/ou-app-manager.desktop"
 if [ -n "$XSESS" ]; then
   mkdir -p "$XSESS"; sed "s|@PREFIX@|$PREFIX|g" "$SRC/data/ou-desktop.desktop" > "$XSESS/ou-desktop.desktop"
   echo "  session entry : $XSESS/ou-desktop.desktop  (choose “OU Desktop” on the login screen)"

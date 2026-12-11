@@ -241,7 +241,7 @@ class QuickPanel(Gtk.Window):
         page.pack_start(self.calendar_revealer, False, False, 0)
 
 
-        self.grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
+        self.grid = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
         page.pack_start(self.grid, False, False, 0)
 
         # sliders
@@ -378,7 +378,7 @@ class QuickPanel(Gtk.Window):
                 continue
             title, icon, page, toggle = defs[tid]
             tile = Tile(tid, toggle, (lambda p=page: self.show_page(p)) if isinstance(page, str) else page)
-            tile.set_size_request(-1, 64)
+            tile.set_size_request(-1, 56)
             self.tiles[tid] = tile
             self.grid.attach(tile, i % 2, i // 2, 1, 1)
             i += 1
