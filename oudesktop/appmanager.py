@@ -30,17 +30,60 @@ def human_size(n: int) -> str:
 
 
 def package_for_desktop(path: str) -> str | None:
-    """Which dpkg package owns this .desktop file?"""
+    """Which dpkg package owns this .desktop file?
+
+    A local copy in ~/.local/share/applications shadows the packaged one, so
+    also check the system copy with the same file name.
+    """
     if not path:
         return None
-    try:
-        out = subprocess.run(["dpkg-query", "-S", path], capture_output=True, text=True, timeout=5)
-    except (OSError, subprocess.SubprocessError):
+    candidates = [path]
+    base = os.path.basename(path)
+    for directory in ("/usr/share/applications", "/usr/local/share/applications"):
+        candidates.append(os.path.join(directory, base))
+    for candidate in candidates:
+        try:
+            out = subprocess.run(["dpkg-query", "-S", candidate], capture_output=True,
+                                 text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if out.returncode != 0:
+            continue
+        line = out.stdout.splitlines()[0] if out.stdout else ""
+        package = line.split(":")[0].split(",")[0].strip()
+        if package:
+            return package
+    return None
+
+
+def flatpak_app_for_desktop(path: str) -> str | None:
+    """Which Flatpak application owns this .desktop file?"""
+    if not path:
         return None
-    if out.returncode != 0:
+    real = os.path.realpath(path)
+    if "flatpak" not in real:
         return None
-    line = out.stdout.splitlines()[0] if out.stdout else ""
-    return line.split(":")[0].split(",")[0].strip() or None
+    parts = real.split(os.sep)
+    if "app" in parts:
+        index = parts.index("app")
+        if index + 1 < len(parts):
+            return parts[index + 1] or None
+    return None
+
+
+def uninstall_argv_for_desktop(path: str) -> tuple[str, list[str]] | None:
+    """What uninstalls the app owning this .desktop file.
+
+    Returns (identifier, argv) for apt or Flatpak, or None when the app does
+    not belong to a package manager.
+    """
+    package = package_for_desktop(path)
+    if package:
+        return package, ["pkexec", "apt-get", "remove", "-y", package]
+    flatpak = flatpak_app_for_desktop(path)
+    if flatpak:
+        return flatpak, ["pkexec", "flatpak", "uninstall", "-y", "--system", flatpak]
+    return None
 
 
 class CommandDialog(Gtk.Dialog):
@@ -241,14 +284,25 @@ class AppManagerWindow(Gtk.ApplicationWindow):
         name = info.get_display_name() or info.get_id()
         filename = info.get_filename() or ""
         package = package_for_desktop(filename)
+        flatpak = flatpak_app_for_desktop(filename)
 
-        details = Gtk.MenuItem(label=f"Package: {package}" if package else "No package owner")
+        if package:
+            details_text = f"Package: {package}"
+        elif flatpak:
+            details_text = f"Flatpak: {flatpak}"
+        else:
+            details_text = "No package owner"
+        details = Gtk.MenuItem(label=details_text)
         details.set_sensitive(False)
         menu.append(details)
         menu.append(Gtk.SeparatorMenuItem())
         if package:
             uninstall = Gtk.MenuItem(label=f"Uninstall {name}…")
             uninstall.connect("activate", lambda *_: self.confirm_uninstall(package, name))
+            menu.append(uninstall)
+        elif flatpak:
+            uninstall = Gtk.MenuItem(label=f"Uninstall {name}…")
+            uninstall.connect("activate", lambda *_: self.confirm_uninstall_flatpak(flatpak, name))
             menu.append(uninstall)
         menu.show_all()
         if event is not None:
@@ -276,6 +330,25 @@ class AppManagerWindow(Gtk.ApplicationWindow):
         dialog.destroy()
         if response == Gtk.ResponseType.OK:
             self._run(f"Uninstalling {name}", ["pkexec", "apt-get", "remove", "-y", package])
+
+    def confirm_uninstall_flatpak(self, app_id: str, name: str) -> None:
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.OK_CANCEL,
+            text=f"Uninstall {name}?",
+        )
+        dialog.format_secondary_text(
+            f"The Flatpak application “{app_id}” will be removed. Your personal files are kept."
+        )
+        response = dialog.run()
+        dialog.destroy()
+        if response == Gtk.ResponseType.OK:
+            self._run(
+                f"Uninstalling {name}",
+                ["pkexec", "flatpak", "uninstall", "-y", "--system", app_id],
+            )
 
     def choose_deb(self) -> None:
         chooser = Gtk.FileChooserDialog(

@@ -10,7 +10,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from .. import icons, util  # noqa: E402
+from .. import appmanager, icons, util  # noqa: E402
 from . import common  # noqa: E402
 
 CATEGORIES = [
@@ -45,6 +45,7 @@ class Launcher(Gtk.Window):
         self.cat = None
         self.entries: list[AppEntry] = []
         self._hidden_at = 0.0
+        self._busy = False
         self._cat_buttons: list[tuple[Gtk.Button, set | None]] = []
         self.set_title("OU Launcher")
         common.popup_hints(self)
@@ -161,6 +162,7 @@ class Launcher(Gtk.Window):
             b.add(box)
             b.set_tooltip_text(e.app.get_description() or e.name)
             b.connect("clicked", lambda _b, ent=e: self.launch(ent))
+            b.connect("button-press-event", self._app_press, e)
             child.add(b)
             self.flow.add(child)
         self.flow.show_all()
@@ -223,6 +225,55 @@ class Launcher(Gtk.Window):
         usage[e.app.get_id()] = usage.get(e.app.get_id(), 0) + 1
         self.cfg.set("launcher.usage", usage)
 
+    def _app_menu(self, entry: AppEntry) -> Gtk.Menu:
+        """The right-click menu for an app tile."""
+        filename = entry.app.get_filename() or ""
+        target = appmanager.uninstall_argv_for_desktop(filename)
+        menu = Gtk.Menu()
+        menu.get_style_context().add_class("ou-menu")
+        title = Gtk.MenuItem(label=entry.name)
+        title.set_sensitive(False)
+        menu.append(title)
+        menu.append(Gtk.SeparatorMenuItem())
+        if target:
+            ident, argv = target
+            item = Gtk.MenuItem(label="Uninstall program…")
+            item.connect("activate", lambda *_: self._uninstall(entry.name, ident, argv))
+            menu.append(item)
+        else:
+            item = Gtk.MenuItem(label="No package to uninstall")
+            item.set_sensitive(False)
+            menu.append(item)
+        return menu
+
+    def _app_press(self, widget, event, entry: AppEntry):
+        """Right-click on an app tile: offer to uninstall it."""
+        if event.button != 3:
+            return False
+        menu = self._app_menu(entry)
+        menu.show_all()
+        menu.attach_to_widget(widget, None)
+        util.hold_menu(widget, menu)
+        menu.popup_at_pointer(event)
+        return True
+
+    def _uninstall(self, name: str, ident: str, argv: list[str]):
+        if not common.confirm(
+            self,
+            f"Uninstall {name}?",
+            f"“{ident}” will be removed. Your personal files are kept.",
+            "Uninstall",
+        ):
+            return
+        self._busy = True
+
+        def done(_code):
+            self._busy = False
+            self._load_apps()
+            self._refilter()
+
+        appmanager.CommandDialog(self, f"Uninstalling {name}", argv, on_done=done)
+
     def _launch_first(self):
         vis = self._visible()
         if vis:
@@ -284,7 +335,8 @@ class Launcher(Gtk.Window):
 
     def _focus_out(self, *_):
         def check():
-            if self.is_visible() and not self.has_toplevel_focus() and Gtk.grab_get_current() is None:
+            if (self.is_visible() and not self._busy and not self.has_toplevel_focus()
+                    and Gtk.grab_get_current() is None):
                 self.close_launcher()
             return False
         GLib.timeout_add(150, check)
