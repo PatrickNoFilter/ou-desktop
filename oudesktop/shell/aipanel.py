@@ -74,7 +74,8 @@ class AiPanel(Gtk.Window):
         if gdk is None:
             return
         origin = gdk.get_origin() or (0, 0)
-        ox, oy = origin
+        # GTK versions differ: some return (x, y), others (success, x, y)
+        ox, oy = origin[-2], origin[-1]
         screen = gdk.get_screen()
         monitor = screen.get_monitor_geometry(screen.get_primary_monitor())
         x = ox + gdk.get_width() - WIDTH - 8
