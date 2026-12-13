@@ -398,7 +398,7 @@ class Desktop(Gtk.Window):
                 self._open_path(root.get_path())
             self._queue_icons()
 
-        volume.mount(Gio.MountOperation(), None, done)
+        volume.mount(Gio.MountMountFlags.NONE, Gio.MountOperation(), None, done)
 
     @staticmethod
     def _trash_has_items() -> bool:
