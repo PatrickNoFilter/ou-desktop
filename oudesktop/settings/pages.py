@@ -239,6 +239,7 @@ def desktop(cfg):
     s.row("Home", switch(cfg, "desktop.show_home", True))
     s.row("File System", switch(cfg, "desktop.show_computer", True))
     s.row("Trash", switch(cfg, "desktop.show_trash", True))
+    s.row("Devices", switch(cfg, "desktop.show_devices", True))
     s.row("Files in %s" % util.user_dir("DESKTOP", "~/Desktop"), switch(cfg, "desktop.show_files", True))
     return p
 

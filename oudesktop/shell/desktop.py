@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 
 import gi
 
@@ -86,6 +87,12 @@ class Desktop(Gtk.Window):
         self.icons: list[Gtk.Widget] = []
         self._menu = None
         self.get_screen().connect("monitors-changed", lambda *_: self.apply_config())
+        try:
+            self._vol_mon = Gio.VolumeMonitor.get()
+            self._vol_mon.connect("mount-added", lambda *_: self._queue_icons())
+            self._vol_mon.connect("mount-removed", lambda *_: self._queue_icons())
+        except Exception:
+            self._vol_mon = None
         self.cfg.connect("changed", lambda _c, s: s in ("desktop", "wallpaper", "panel", "appearance") and self.apply_config())
         self.shell.appearance.connect("theme-changed", lambda *_: self.apply_config())
         self._dir, self._mon, self._icons_id = None, None, 0
@@ -189,14 +196,16 @@ class Desktop(Gtk.Window):
         size = int(c.get("icon_size", 64))
         home = GLib.get_home_dir()
         if c.get("show_home", True):
-            out.append(("Home", Gio.ThemedIcon.new("user-home"), lambda: util.spawn(["xdg-open", home]), []))
+            out.append(("Home", Gio.ThemedIcon.new("user-home"), lambda: self._open_path(home), []))
         if c.get("show_computer", True):
-            out.append(("File System", Gio.ThemedIcon.new("drive-harddisk"), lambda: util.spawn(["xdg-open", "/"]), []))
+            out.append(("File System", Gio.ThemedIcon.new("drive-harddisk"), lambda: self._open_path("/"), []))
         if c.get("show_trash", True):
             full = self._trash_has_items()
             extra = [("Empty Trash", self._empty_trash)] if full else []
             out.append(("Trash", Gio.ThemedIcon.new("user-trash-full" if full else "user-trash"),
                         self._open_trash, extra))
+        if c.get("show_devices", True):
+            out.extend(self._device_entries())
         if c.get("show_files", True) and os.path.isdir(self._dir):
             try:
                 names = sorted(os.listdir(self._dir), key=str.lower)
@@ -228,7 +237,10 @@ class Desktop(Gtk.Window):
                         icon, label = info.get_icon(), info.get_display_name()
                     except GLib.Error:
                         continue
-                    act = (lambda u=gf.get_uri(): Gio.AppInfo.launch_default_for_uri(u, None))
+                    if os.path.isdir(path):
+                        act = (lambda p=path: self._open_path(p))
+                    else:
+                        act = (lambda u=gf.get_uri(): Gio.AppInfo.launch_default_for_uri(u, None))
                 trash = (lambda f=gf: f.trash(None))
                 out.append((label, icon or Gio.ThemedIcon.new("text-x-generic"), act, [("Move to Trash", trash)]))
         return out, size
@@ -331,6 +343,14 @@ class Desktop(Gtk.Window):
         except GLib.Error:
             pass
 
+    def _open_path(self, path):
+        """Open a folder in OU File Manager, falling back to the MIME default."""
+        exe = shutil.which("ou-file-manager")
+        if exe:
+            util.spawn([exe, str(path)])
+        else:
+            util.spawn(["xdg-open", str(path)])
+
     def _open_trash(self):
         # open the freedesktop trash folder directly: no gvfs/trash URI needed
         path = os.path.join(GLib.get_home_dir(), ".local/share/Trash/files")
@@ -338,7 +358,47 @@ class Desktop(Gtk.Window):
             os.makedirs(path, exist_ok=True)
         except OSError:
             pass
-        util.spawn(["xdg-open", path])
+        self._open_path(path)
+
+    def _device_entries(self):
+        """Mounted disks and unmounted removable volumes as desktop icons."""
+        out = []
+        try:
+            monitor = Gio.VolumeMonitor.get()
+        except Exception as exc:  # no volume monitor in this session
+            util.log("no volume monitor:", exc)
+            return out
+        for mount in monitor.get_mounts():
+            root = mount.get_root()
+            path = root.get_path() if root else None
+            if not path or path == "/" or path.startswith(("/run", "/sys", "/proc", "/dev", "/boot")):
+                continue
+            volume = mount.get_volume()
+            label = (volume.get_name() if volume else None) or mount.get_name() or os.path.basename(path) or path
+            icon = mount.get_icon() or (volume.get_icon() if volume else None) or Gio.ThemedIcon.new("drive-harddisk")
+            out.append((label, icon, (lambda p=path: self._open_path(p)), []))
+        for volume in monitor.get_volumes():
+            if volume.get_mount() is not None or not volume.can_mount():
+                continue
+            label = volume.get_name() or "Disk"
+            icon = volume.get_icon() or Gio.ThemedIcon.new("drive-harddisk")
+            out.append((label, icon, (lambda v=volume: self._mount_and_open(v)), []))
+        return out
+
+    def _mount_and_open(self, volume):
+        def done(vol, result):
+            try:
+                vol.mount_finish(result)
+            except GLib.Error as exc:
+                util.log("cannot mount", vol.get_name(), exc)
+                return
+            mount = vol.get_mount()
+            root = mount.get_root() if mount else None
+            if root and root.get_path():
+                self._open_path(root.get_path())
+            self._queue_icons()
+
+        volume.mount(Gio.MountOperation(), None, done)
 
     @staticmethod
     def _trash_has_items() -> bool:

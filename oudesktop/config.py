@@ -71,6 +71,7 @@ DEFAULTS = {
         "show_home": True,
         "show_trash": True,
         "show_computer": True,
+        "show_devices": True,
         "show_files": True,
     },
     "quick": {
