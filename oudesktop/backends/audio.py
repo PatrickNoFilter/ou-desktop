@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import time
+from pathlib import Path
 
 from .. import util
 from . import demo
@@ -86,3 +89,28 @@ def set_default(name: str) -> None:
 
 def monitor_argv() -> list[str]:
     return ["pactl", "subscribe"]
+
+
+def ensure_default_level(pct: int = 30) -> None:
+    """First login: unmute and set a comfortable volume.
+
+    The user's later changes are kept - a marker file in the config
+    directory stops this from running again.
+    """
+    marker = (
+        Path(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")))
+        / "ou-desktop"
+        / ".audio-default"
+    )
+    if marker.exists() or not util.have("pactl"):
+        return
+    for _ in range(20):  # the sound server may start after the session
+        if util.run(["pactl", "info"], timeout=3).returncode == 0:
+            break
+        time.sleep(0.25)
+    else:
+        return
+    set_mute("", False)
+    set_volume("", pct)
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.touch()

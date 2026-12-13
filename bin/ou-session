@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -210,6 +211,11 @@ def main():
         power.start()
     except Exception as exc:  # power management must never break the session
         log(f"power: {exc}")
+    try:
+        from oudesktop.backends import audio
+        threading.Thread(target=audio.ensure_default_level, daemon=True).start()
+    except Exception as exc:  # sound setup must never break the session
+        log(f"audio default: {exc}")
 
     if have("xrdb") and os.path.exists(os.path.expanduser("~/.Xresources")):
         subprocess.run(["xrdb", "-merge", os.path.expanduser("~/.Xresources")])
