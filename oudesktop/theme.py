@@ -183,6 +183,13 @@ def build_css(p: dict, cfg, composited: bool) -> str:
 .ou-panel .task.active {{ background-color: rgba(255,255,255,.20); box-shadow: inset 0 -2px {p['amber']}; }}
 .ou-panel .task.urgent {{ box-shadow: inset 0 -2px {p['amber']}; background-color: alpha({p['amber']}, .3); }}
 .ou-panel .menu-button {{ font-weight: bold; padding: 1px 12px 1px 8px; }}
+.ou-panel .workspaces {{ margin: 0 2px 0 6px; }}
+.ou-panel .workspace {{ padding: 1px 6px; margin: 3px 1px; border-radius: 7px; background-color: rgba(255,255,255,.08); }}
+.ou-panel .workspace:hover {{ background-color: rgba(255,255,255,.18); }}
+.ou-panel .workspace .ws-num {{ font-size: 9pt; font-weight: 600; }}
+.ou-panel .workspace.active {{ background-color: rgba(255,255,255,.26); box-shadow: inset 0 -2px {p['amber']}; }}
+.ou-panel .workspace .ws-dot {{ background-color: {p['panel_fg']}; border-radius: 99px; min-width: 3px; min-height: 3px; opacity: 0.8; }}
+.ou-panel .workspace.active .ws-dot {{ background-color: {p['amber']}; opacity: 1; }}
 .ou-panel .clock, .ou-panel .clock label {{ color: {p['clock']}; font-weight: bold; }}
 .ou-panel .status-cluster {{ padding: 1px 10px; }}
 .ou-panel .batt {{ font-size: 10pt; font-weight: 600; }}

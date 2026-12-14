@@ -173,6 +173,8 @@ def panel(cfg):
     s2 = p.section("Contents")
     s2.row("Menu button text", entry(cfg, "panel.menu_label", "Applications", 16))
     s2.row("OU logo on menu button", switch(cfg, "panel.menu_icon", True))
+    s2.row("Workspace switcher", switch(cfg, "panel.show_workspaces", True),
+           "Numbered workspace pills: click to switch, scroll to cycle, right-click to rename or add/remove.")
     s2.row("Window list", switch(cfg, "panel.show_tasklist", True))
     s2.row("System tray", switch(cfg, "panel.show_tray", True), "Update Manager, nm-applet, and any StatusNotifier app.")
     s2.row("Network / Bluetooth / sound icons", switch(cfg, "panel.show_status", True), "Click opens the Quick Panel.")

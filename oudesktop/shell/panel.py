@@ -16,6 +16,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Wnck  # noqa: E402
 from .. import icons, tiling, util  # noqa: E402
 from . import common  # noqa: E402
 from .aipanel import AiPanel  # noqa: E402
+from .workspaces import WorkspaceSwitcher  # noqa: E402
 
 TASK_TYPES = (Wnck.WindowType.NORMAL, Wnck.WindowType.DIALOG, Wnck.WindowType.UTILITY)
 
@@ -203,6 +204,9 @@ class Panel(Gtk.Window):
         self.menu_btn.connect("button-press-event", self._menu_btn_press)
         root.pack_start(self.menu_btn, False, False, 0)
 
+        self.ws_box = WorkspaceSwitcher(self.shell)
+        root.pack_start(self.ws_box, False, False, 0)
+
         self.task_box = Gtk.Box(spacing=2)
         self.task_box.set_margin_start(8)
         root.pack_start(self.task_box, True, True, 0)
@@ -317,6 +321,7 @@ class Panel(Gtk.Window):
         if self._logo_pb:
             px = max(16, min(h - 12, 26))
             self.logo_img.set_from_pixbuf(self._logo_pb.scale_simple(px, px, GdkPixbuf.InterpType.BILINEAR))
+        self.ws_box.set_visible(bool(c.get("show_workspaces", True)))
         self.task_box.set_visible(bool(c.get("show_tasklist", True)))
         self.tray_box.set_visible(bool(c.get("show_tray", True)))
         self.status_btn.set_visible(bool(c.get("show_status", True)))

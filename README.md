@@ -13,7 +13,7 @@ It takes its look from the OU Utopia / Canopy City / Canopy City Blue themes and
 
 | Piece | What it does |
 |---|---|
-| **Panel** | OU menu button, window list (libwnck), system tray, network/Bluetooth/sound/battery icons, clock with unread badge. Top or bottom, reserves screen space. |
+| **Panel** | OU menu button, workspace switcher (numbered pills with window dots; click/scroll to switch, right-click to rename or add/remove workspaces), window list (libwnck), system tray, network/Bluetooth/sound/battery icons, clock with unread badge. Top or bottom, reserves screen space. |
 | **Quick Panel** (Android-style) | One panel for **Wi-Fi, Ethernet (LAN), Bluetooth, Sound, SSH, Tailscale**, Night mode, Do-not-disturb, Airplane, Screenshot, Lock; brightness + volume sliders; each network/Bluetooth/sound tile opens a detail page (connect to networks with password prompt, pair devices, pick output device); calendar; notification history. |
 | **OU Update Manager in the tray** | A real StatusNotifier tray host, so `ou-update-manager --tray` appears in the panel (with its full menu), and the Quick Panel shows a native **Updates card** (count, risk level, *Open / Check now / Install safe*) fed by that same tray item, so no extra apt checks. Any other AppIndicator app (nm-applet, blueman…) works too. |
 | **OuClip clipboard manager** | `ouclip` — a dedicated clipboard history manager integrated into the tray. Stores text, HTML, images, and files. Press `Super+V` for the paste menu, `Super+Shift+V` for full history, `Ctrl+Alt+V` for quick paste. Search, pin, tag, and organize clipboard items. Theme-sync with OU Desktop. |

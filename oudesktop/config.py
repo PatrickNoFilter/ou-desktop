@@ -44,6 +44,7 @@ DEFAULTS = {
         "position": "top",             # top | bottom
         "height": 34,
         "opacity": 0.92,
+        "show_workspaces": True,
         "show_tasklist": True,
         "show_tray": True,
         "show_status": True,
