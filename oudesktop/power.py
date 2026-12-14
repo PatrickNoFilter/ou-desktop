@@ -330,7 +330,7 @@ class IdleWatcher(threading.Thread):
                     return 0.0
 
             # dim the screen shortly before it blanks
-            if bool(_get(data, "power.dim_before_off", True)):
+            if bool(_get(data, "power.dim_before_off", False)):
                 off_min = minutes("power.monitor_off_min")
                 if has_battery() and not ac:
                     bm = minutes("power.monitor_off_min_battery")

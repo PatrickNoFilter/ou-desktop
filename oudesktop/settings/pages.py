@@ -819,7 +819,7 @@ def power_page(cfg):
     if power.has_battery():
         s.row("On battery, turn off monitor after", scale(cfg, "power.monitor_off_min_battery", 0, 120, 1, 0),
               "0 = use the value above.")
-    s.row("Dim before turning off", switch(cfg, "power.dim_before_off", True),
+    s.row("Dim before turning off", switch(cfg, "power.dim_before_off", False),
           "Fades the screen 45 seconds before it sleeps.")
     s.row("Dim level", scale(cfg, "power.dim_level", 5, 80, 5, 20), "Percent brightness while dimmed.")
     btn = Gtk.Button(label="Apply now")
