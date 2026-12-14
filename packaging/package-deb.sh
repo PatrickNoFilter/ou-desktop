@@ -49,7 +49,7 @@ Maintainer: OU Linux <164853302+PatrickNoFilter@users.noreply.github.com>
 Section: x11
 Priority: optional
 Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-wnck-3.0, gir1.2-gdkpixbuf-2.0, gir1.2-ayatanaappindicator3-0.1, librsvg2-common, xfwm4, xfce4-settings, xfconf, network-manager, x11-utils, x11-xserver-utils, libnotify-bin, lxpolkit | policykit-1-gnome | polkit-1-auth-agent, light-locker, adwaita-icon-theme, dbus-user-session, bluez, pulseaudio-utils, rfkill, brightnessctl
-Recommends: ou-themes, ou-update-manager, ouclip
+Recommends: ou-themes, ou-update-manager, ouclip, tesseract-ocr
 Description: OU Desktop - the GTK3 desktop shell for OU Linux
  The desktop, panel, launcher, quick settings, settings app and session
  helpers of OU (Orang Utan) Linux.

@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import gi  # noqa: E402
@@ -57,6 +58,20 @@ class FitTests(unittest.TestCase):
         big = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 400, 200)
         out = screenshot.fit(big, 200, 200)
         self.assertEqual((out.get_width(), out.get_height()), (200, 100))
+
+
+class OcrTests(unittest.TestCase):
+    def test_no_engines_means_empty_text(self):
+        pb = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 8, 8)
+        with mock.patch.object(screenshot.util, "have", return_value=False), \
+             mock.patch.object(screenshot.importlib.util, "find_spec", return_value=None):
+            self.assertEqual(screenshot.ocr_engines(), [])
+            self.assertEqual(screenshot.ocr(pb), "")
+
+    def test_engine_order_prefers_rapidocr(self):
+        with mock.patch.object(screenshot.util, "have", side_effect=lambda c: c == "tesseract"), \
+             mock.patch.object(screenshot.importlib.util, "find_spec", side_effect=lambda m: object() if m == "rapidocr" else None):
+            self.assertEqual(screenshot.ocr_engines(), ["rapidocr", "tesseract"])
 
 
 if __name__ == "__main__":

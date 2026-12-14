@@ -11,8 +11,10 @@ any app (e.g. an AI chat).
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import sys
+import tempfile
 import time
 
 import gi
@@ -115,6 +117,67 @@ def notify(summary: str, body: str = "") -> None:
         util.log(summary, body)
 
 
+# -- text recognition (OCR) ----------------------------------------------------------------
+# Best engine first: rapidocr (ONNX based, much better on screen content) when it is
+# installed, then tesseract, then the tiny gocr/ocrad fallbacks.
+def ocr_engines() -> list[str]:
+    engines = []
+    if importlib.util.find_spec("rapidocr") or importlib.util.find_spec("rapidocr_onnxruntime"):
+        engines.append("rapidocr")
+    for name in ("tesseract", "gocr", "ocrad"):
+        if util.have(name):
+            engines.append(name)
+    return engines
+
+
+def _rapidocr_text(path: str) -> str:
+    try:
+        from rapidocr import RapidOCR
+
+        out = RapidOCR()(path)
+        txts = getattr(out, "txts", None)
+        if txts is None and isinstance(out, tuple):  # older API: (results, elapsed)
+            txts = [t for _box, t, _score in (out[0] or [])]
+        return "\n".join(txts or [])
+    except Exception:  # noqa: BLE001 - try the older package name
+        pass
+    try:
+        from rapidocr_onnxruntime import RapidOCR
+
+        res, _ = RapidOCR()(path)
+        return "\n".join(t for _box, t, _score in (res or []))
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def ocr(pb: GdkPixbuf.Pixbuf) -> str:
+    """Extract the text in a capture with the best available engine ('' when none)."""
+    fd, path = tempfile.mkstemp(prefix="ou-shot-", suffix=".png")
+    os.close(fd)
+    pb.savev(path, "png", [], [])
+    try:
+        for engine in ocr_engines():
+            if engine == "rapidocr":
+                text = _rapidocr_text(path)
+            elif engine == "tesseract":
+                text = util.run(["tesseract", path, "stdout"], timeout=60).stdout
+            elif engine == "gocr":
+                text = util.run(["gocr", path], timeout=60).stdout
+            else:
+                text = util.run(["ocrad", path], timeout=60).stdout
+            if text.strip():
+                return text.strip()
+        return ""
+    finally:
+        os.unlink(path)
+
+
+def copy_text_to_clipboard(text: str) -> None:
+    clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+    clipboard.set_text(text, -1)
+    clipboard.store()
+
+
 # -- region selection ----------------------------------------------------------------------
 class _RegionSelector(Gtk.Window):
     """Fullscreen dimmed overlay: drag a rectangle, Esc or right click cancels."""
@@ -182,7 +245,7 @@ class _RegionSelector(Gtk.Window):
             cr.rectangle(lx - pad, ly - ext.height - pad / 2, ext.width + 2 * pad, ext.height + pad)
             cr.fill()
             cr.set_source_rgba(1, 1, 1, 1)
-            cr.move_to(lx, ly - ext.descent)
+            cr.move_to(lx, ly - ext.y_bearing - 2)
             cr.show_text(label)
         return False
 
@@ -377,8 +440,30 @@ class CaptureWindow(Gtk.Window):
         info.set_selectable(True)
         self.body.pack_start(info, False, False, 0)
 
+        # text recognition: lets the capture be read as text (paste into AI, search, ...)
+        self.ocr_buffer = Gtk.TextBuffer()
+        engines = ocr_engines()
+        if engines:
+            frame = Gtk.Frame(label=f"Text ({', '.join(engines)})")
+            scroller = Gtk.ScrolledWindow()
+            scroller.set_min_content_height(90)
+            scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            view = Gtk.TextView(buffer=self.ocr_buffer)
+            view.set_editable(False)
+            view.set_cursor_visible(False)
+            view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            scroller.add(view)
+            frame.add(scroller)
+            self.body.pack_start(frame, False, False, 0)
+            self.ocr_buffer.set_text("Reading text...")
+            util.in_thread(ocr, self.shot, done=self._ocr_done)
+
         buttons = Gtk.ButtonBox(spacing=6)
         buttons.set_layout(Gtk.ButtonBoxStyle.END)
+        if engines:
+            copy_text = Gtk.Button(label="Copy Text")
+            copy_text.connect("clicked", self._copy_text)
+            buttons.add(copy_text)
         copy = Gtk.Button(label="Copy")
         copy.connect("clicked", self._copy_again)
         buttons.add(copy)
@@ -405,6 +490,13 @@ class CaptureWindow(Gtk.Window):
             self._build_preview()
         except Exception:  # noqa: BLE001
             util.log("could not copy the screenshot to the clipboard")
+
+    def _ocr_done(self, text):
+        self.ocr_buffer.set_text(text or "No text found")
+
+    def _copy_text(self, _btn):
+        start, end = self.ocr_buffer.get_bounds()
+        copy_text_to_clipboard(self.ocr_buffer.get_text(start, end, False))
 
     def _save_as(self, _btn):
         chooser = Gtk.FileChooserDialog(title="Save screenshot", parent=self,
@@ -450,10 +542,11 @@ def open_window(run_loop: bool = True) -> int:
 
 
 # -- entry point ---------------------------------------------------------------------------
-def take(mode: str = "region", clipboard: bool = True) -> str | None:
+def take(mode: str = "region", clipboard: bool = True, ocr_it: bool = False) -> str | None:
     """Capture in the given mode, save the PNG and (optionally) copy it to the clipboard.
 
-    Returns the saved file path, or None when nothing was captured.
+    With ocr_it the recognized text is copied instead of the image, so it can be
+    pasted into an AI chat as text.  Returns the saved file path, or None.
     """
     if mode == "region":
         pb = select_region()
@@ -466,18 +559,24 @@ def take(mode: str = "region", clipboard: bool = True) -> str | None:
     if pb is None:
         return None
     path = save(pb)
+    text = ocr(pb) if ocr_it else ""
     if clipboard:
         try:
-            copy_to_clipboard(pb)
+            if text:
+                copy_text_to_clipboard(text)
+            else:
+                copy_to_clipboard(pb)
         except Exception:  # noqa: BLE001 - clipboard is best effort
-            util.log("could not copy the screenshot to the clipboard")
+            util.log("could not copy the capture to the clipboard")
+    if text:
+        print(text)
     notify("Screenshot saved", path)
     return path
 
 
 def main(argv=None) -> int:
     args = list(argv if argv is not None else sys.argv[1:])
-    mode, clipboard = None, True
+    mode, clipboard, ocr_it = None, True, False
     for a in args:
         if a in ("--full", "-f", "full"):
             mode = "full"
@@ -489,9 +588,12 @@ def main(argv=None) -> int:
             mode = "gui"
         elif a == "--no-clipboard":
             clipboard = False
+        elif a in ("--ocr", "-o", "ocr"):
+            ocr_it = True
         elif a in ("-h", "--help"):
-            print("ou-screenshot [--gui|--region|--full|--window] [--no-clipboard]\n"
-                  "  with no arguments the GTK dialog opens")
+            print("ou-screenshot [--gui|--region|--full|--window] [--ocr] [--no-clipboard]\n"
+                  "  with no arguments the GTK dialog opens\n"
+                  "  --ocr copies the recognized text instead of the image")
             return 0
         else:
             print(f"ou-screenshot: unknown option {a}", file=sys.stderr)
@@ -501,7 +603,7 @@ def main(argv=None) -> int:
         return 1
     if mode in (None, "gui"):
         return open_window(run_loop=True)
-    path = take(mode, clipboard)
+    path = take(mode, clipboard, ocr_it)
     if path and clipboard:
         # keep owning the selection briefly so ouclipd can persist the image
         loop = GLib.MainLoop()
