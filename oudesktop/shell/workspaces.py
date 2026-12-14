@@ -14,7 +14,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Wnck", "3.0")
 from gi.repository import Gdk, Gtk, Wnck  # noqa: E402
 
-from .. import util  # noqa: E402
+from .. import tiling, util  # noqa: E402
 from . import common  # noqa: E402
 
 MAX_DOTS = 3
@@ -77,7 +77,10 @@ class WorkspaceButton(Gtk.Button):
             self.dots.pack_start(dot, False, False, 0)
         self.dots.show_all()
         windows = "%d window%s" % (count, "" if count == 1 else "s")
-        self.set_tooltip_text("%s · %s\nClick to switch, scroll to cycle, right-click for options" % (label, windows))
+        pref = tiling.workspace_layout(self.switcher.shell.cfg, self.ws.get_number())
+        layout = "" if pref == "auto" else " · layout: %s" % tiling.layout_label(pref)
+        self.set_tooltip_text("%s · %s%s\nClick to switch, scroll to cycle, right-click for options"
+                              % (label, windows, layout))
         self.show_all()
 
     def _press(self, _w, ev):
@@ -183,6 +186,9 @@ class WorkspaceSwitcher(Gtk.Box):
         rename = Gtk.MenuItem(label="Rename Workspace…")
         rename.connect("activate", lambda *_: self.rename(ws))
         menu.append(rename)
+        layout = Gtk.MenuItem(label="Default Layout")
+        layout.set_submenu(self._layout_menu(ws))
+        menu.append(layout)
         menu.append(Gtk.SeparatorMenuItem())
         add = Gtk.MenuItem(label="Add Workspace")
         add.connect("activate", lambda *_: self.screen.change_workspace_count(self.screen.get_workspace_count() + 1))
@@ -198,6 +204,29 @@ class WorkspaceSwitcher(Gtk.Box):
         anchor, own = ((Gdk.Gravity.NORTH_WEST, Gdk.Gravity.SOUTH_WEST) if up
                        else (Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST))
         menu.popup_at_widget(widget, anchor, own, ev)
+
+    def _layout_menu(self, ws: Wnck.Workspace) -> Gtk.Menu:
+        sub = Gtk.Menu()
+        sub.get_style_context().add_class("ou-menu")
+        current = tiling.workspace_layout(self.shell.cfg, ws.get_number())
+        first = None
+        for spec, label in tiling.LAYOUTS:
+            item = Gtk.RadioMenuItem.new_with_label_from_widget(first, label)
+            first = first or item
+            if spec == current:
+                item.set_active(True)
+            item.connect("activate", lambda _w, s=spec: self._pick_layout(ws, s))
+            sub.append(item)
+        sub.show_all()
+        return sub
+
+    def _pick_layout(self, ws: Wnck.Workspace, spec: str):
+        """Set a workspace's default layout, tiling it now when it is the active one."""
+        tiling.set_workspace_layout(self.shell.cfg, ws.get_number(), spec)
+        active = self.active_workspace()
+        if active is not None and active.get_number() == ws.get_number():
+            tiling.run(spec)
+        self.rebuild()
 
     def rename(self, ws: Wnck.Workspace):
         parent = self.get_toplevel()

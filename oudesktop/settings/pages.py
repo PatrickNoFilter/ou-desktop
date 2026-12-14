@@ -255,6 +255,16 @@ def window_layout(cfg):
     s.row("Columns on a normal screen", scale(cfg, "tiling.normal_columns", 1, 6, 1, 2), "Used by “Automatic”.")
     s.row("Columns on a wide screen", scale(cfg, "tiling.wide_columns", 1, 6, 1, 3))
     s.row("A screen counts as wide from", scale(cfg, "tiling.wide_min_width", 1280, 7680, 80, 2560), "In pixels.")
+    s2 = p.section("Default layout per workspace")
+    try:
+        spaces = tiling.screen().get_workspaces()
+    except (GLib.Error, AttributeError):
+        spaces = []
+    if spaces:
+        for ws in spaces:
+            s2.row(ws.get_name() or "Workspace %d" % (ws.get_number() + 1),
+                   combo(cfg, "tiling.workspaces.%d" % ws.get_number(), tiling.LAYOUTS, "auto"),
+                   "Used by “Automatic” on this workspace. The workspace pill menu sets the same value.")
     a = p.section("Actions")
     buttons = Gtk.Box(spacing=8)
     buttons.pack_start(info_button("Tile now", lambda: util.spawn(tiling.command() + ["auto"])), False, False, 0)

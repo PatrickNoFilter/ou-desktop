@@ -105,6 +105,7 @@ DEFAULTS = {
         "normal_columns": 2,           # columns "Automatic" uses on a normal screen
         "wide_columns": 3,             # … and on a wide one
         "wide_min_width": 2560,        # pixels from which a screen counts as wide
+        "workspaces": {},              # per-workspace layout for "Automatic": {"0": "2", "1": "grid-2x2"}
     },
     "launcher": {
         "usage": {},

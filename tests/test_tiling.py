@@ -1,6 +1,7 @@
 """Display-free tests for the tiling geometry.  Run:  python3 -m unittest discover -s tests -v"""
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -11,6 +12,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 
 from oudesktop import tiling  # noqa: E402
+from oudesktop.config import Config  # noqa: E402
 
 
 class FakeConfig:
@@ -153,6 +155,30 @@ class UsableTest(unittest.TestCase):
         monitor = FakeMonitor(1920, 1080, workarea=FakeRect(-10, -10, 4000, 4000))
         area = tiling.usable(monitor)
         self.assertEqual((area.x, area.y, area.width, area.height), (0, 0, 1920, 1080))
+
+
+class WorkspaceLayoutTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.cfg = Config(os.path.join(self.tmp, "config.json"), watch=False)
+
+    def test_unset_workspace_uses_auto(self):
+        self.assertEqual(tiling.workspace_layout(self.cfg, 0), "auto")
+
+    def test_layout_is_kept_per_workspace(self):
+        tiling.set_workspace_layout(self.cfg, 1, "grid-2x2")
+        self.assertEqual(tiling.workspace_layout(self.cfg, 1), "grid-2x2")
+        self.assertEqual(tiling.workspace_layout(self.cfg, 0), "auto")
+
+    def test_auto_clears_the_workspace(self):
+        tiling.set_workspace_layout(self.cfg, 2, "3")
+        tiling.set_workspace_layout(self.cfg, 2, "auto")
+        self.assertEqual(tiling.workspace_layout(self.cfg, 2), "auto")
+        self.assertNotIn("2", self.cfg.get("tiling.workspaces", {}))
+
+    def test_layout_label(self):
+        self.assertEqual(tiling.layout_label("grid-2x2"), "Grid 2 × 2")
+        self.assertEqual(tiling.layout_label("custom"), "custom")
 
 
 if __name__ == "__main__":

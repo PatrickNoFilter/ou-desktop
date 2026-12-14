@@ -55,6 +55,26 @@ def gap_for(cfg) -> int:
     return max(0, int(cfg.get("tiling.gap", 8)))
 
 
+def workspace_layout(cfg, number: int) -> str:
+    """The layout a workspace uses for "auto"; "auto" when it has no preference."""
+    layouts = cfg.get("tiling.workspaces", {}) or {}
+    return str(layouts.get(str(number)) or "auto")
+
+
+def set_workspace_layout(cfg, number: int, spec: str) -> None:
+    """Remember a workspace's own layout; "auto" removes the preference."""
+    layouts = dict(cfg.get("tiling.workspaces", {}) or {})
+    if spec in ("", "auto"):
+        layouts.pop(str(number), None)
+    else:
+        layouts[str(number)] = spec
+    cfg.set("tiling.workspaces", layouts)
+
+
+def layout_label(spec: str) -> str:
+    return dict(LAYOUTS).get(spec, spec)
+
+
 def columns_for(monitor, cfg) -> int:
     """Columns "automatic" uses: more on a wide screen."""
     wide = monitor.get_geometry().width >= int(cfg.get("tiling.wide_min_width", 2560))
@@ -362,6 +382,9 @@ def tile(spec: str = "auto", monitor=None) -> int:
     monitor = monitor or monitor_under_pointer()
     if monitor is None:
         return 0
+    workspace = scr.get_active_workspace()
+    if spec == "auto":
+        spec = workspace_layout(cfg, workspace.get_number() if workspace is not None else 0)
     area = usable(monitor)
     columns, rows = resolve(spec, monitor, cfg)
     gap = gap_for(cfg)
