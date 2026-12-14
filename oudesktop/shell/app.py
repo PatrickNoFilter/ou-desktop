@@ -137,15 +137,15 @@ class ShellApp(Gtk.Application):
         self.toggle("launcher")
 
     def take_screenshot(self, mode="region"):
-        """Capture after the open panels are gone; runs in this long-lived process
-        so the clipboard keeps the image after the capture."""
-        self.launcher.close_launcher()
-        self.quick.close_panel()
-
+        """Capture after a short delay; runs in this long-lived process so the
+        clipboard keeps the image. Open popups (Quick Panel, launcher) are left
+        alone so they are part of the capture - the dialog mode closes them."""
         def run():
             try:
                 from ..screenshot import CaptureWindow, take
                 if mode == "gui":
+                    self.launcher.close_launcher()
+                    self.quick.close_panel()
                     CaptureWindow().show_all()
                 else:
                     take(mode)
