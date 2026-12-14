@@ -67,6 +67,7 @@ description = "Desktop control plane for coding agents"
 homepage = "https://t3.codes"
 command = "t3"
 kind = "desktop"
+launch = "gtk-launch t3code 2>/dev/null || gtk-launch com.t3tools.T3Code 2>/dev/null || t3"
 install = "curl -fsSL https://t3.codes/install.sh | sh"
 check = "t3 --version"
 

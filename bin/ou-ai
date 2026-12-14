@@ -115,18 +115,24 @@ def main(argv: list[str]) -> int:
     if command == "show":
         return print_show(entry)
 
-    # Actions that may need an interactive terminal.
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        if open_terminal([os.path.realpath(argv[0])] + argv[1:]):
-            return 0
-
     if command == "launch":
         if not ai.installed(entry):
             print(f"{entry['name']} is not installed; run: ou-ai install {entry['id']}")
             return 1
         cmd = ai.launch_command(entry)
+        if entry.get("kind") == "desktop":
+            # desktop apps bring their own window: launch them without a terminal
+            return subprocess.call(cmd, shell=True)
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            if open_terminal([os.path.realpath(argv[0])] + argv[1:]):
+                return 0
         print(f"$ {cmd}", flush=True)
         return subprocess.call(cmd, shell=True)
+
+    # Actions that may need an interactive terminal.
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        if open_terminal([os.path.realpath(argv[0])] + argv[1:]):
+            return 0
 
     return ai.run(entry, command)
 
