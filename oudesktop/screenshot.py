@@ -195,7 +195,7 @@ class _RegionSelector(Gtk.Window):
         self.set_can_focus(True)
         self.set_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
                         | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.KEY_PRESS_MASK)
-        self.connect("draw", self._draw)
+        self.connect_after("draw", self._draw)   # after the theme background
         self.connect("button-press-event", self._press)
         self.connect("button-release-event", self._release)
         self.connect("motion-notify-event", self._motion)
