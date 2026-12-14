@@ -91,9 +91,12 @@ class ShellApp(Gtk.Application):
         self._started = True
 
     def _late_init(self):
-        if not self.cfg.get("session.first_run_done") and not util.DEMO and not util.NESTED:
+        if not util.DEMO and not util.NESTED:
+            # runs on every start: adds missing shortcuts and rebinds ones
+            # still pointing at programs that were removed from the image
             self.setup_defaults()
-            self.cfg.set("session.first_run_done", True)
+            if not self.cfg.get("session.first_run_done"):
+                self.cfg.set("session.first_run_done", True)
         self.apply_windows()
         return False
 
