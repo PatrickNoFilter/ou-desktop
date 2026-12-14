@@ -344,12 +344,16 @@ class Desktop(Gtk.Window):
             pass
 
     def _open_path(self, path):
-        """Open a folder in OU File Manager, falling back to the MIME default."""
+        """Open a folder in OU File Manager, else the MIME default, else a terminal."""
         exe = shutil.which("ou-file-manager")
         if exe:
             util.spawn([exe, str(path)])
-        else:
+            return
+        if util.out(["xdg-mime", "query", "default", "inode/directory"]):
             util.spawn(["xdg-open", str(path)])
+            return
+        # no file manager and no handler: open a terminal there instead of doing nothing
+        util.spawn_shell(f'cd "{path}" && (exo-open --launch TerminalEmulator || x-terminal-emulator || xterm)')
 
     def _open_trash(self):
         # open the freedesktop trash folder directly: no gvfs/trash URI needed
