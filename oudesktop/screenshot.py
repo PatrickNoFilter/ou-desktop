@@ -312,6 +312,7 @@ class CaptureWindow(Gtk.Window):
         self.set_border_width(12)
         self.set_default_size(440, -1)
         self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_keep_above(True)
         self.shot = None
         self.saved_path = None
         self.copied = False
@@ -395,6 +396,11 @@ class CaptureWindow(Gtk.Window):
         return False
 
     def _do_capture(self, mode, save_it, copy_it):
+        if self.get_mapped():
+            # the dialog must really be gone from the screen before capturing,
+            # otherwise it ends up (white) in the picture
+            GLib.timeout_add(100, self._do_capture, mode, save_it, copy_it)
+            return False
         pb = None
         try:
             if mode == "region":
