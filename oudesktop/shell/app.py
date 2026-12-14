@@ -138,17 +138,34 @@ class ShellApp(Gtk.Application):
 
     def take_screenshot(self, mode="region"):
         """Capture after a short delay; runs in this long-lived process so the
-        clipboard keeps the image. Open popups (Quick Panel, launcher) are left
-        alone so they are part of the capture - the dialog mode closes them."""
+        clipboard keeps the image.
+
+        When a popup (Quick Panel, launcher) is open the screen is frozen first
+        - the popup is in the picture - and only then are the popups closed, so
+        the selection overlay is not blocked by their input grab."""
         def run():
             try:
-                from ..screenshot import CaptureWindow, take
-                if mode == "gui":
+                from ..screenshot import CaptureWindow, capture_screen, take
+                frozen = None
+                if mode in ("region", "gui") and (self.quick.get_visible() or self.launcher.get_visible()):
+                    frozen = capture_screen()
                     self.launcher.close_launcher()
                     self.quick.close_panel()
-                    CaptureWindow().show_all()
+
+                def go():
+                    try:
+                        if mode == "gui":
+                            CaptureWindow(prefetched=frozen).show_all()
+                        else:
+                            take(mode, prefetched=frozen)
+                    except Exception as exc:  # noqa: BLE001
+                        util.log("screenshot failed:", exc)
+                    return False
+
+                if frozen is not None:
+                    GLib.timeout_add(200, go)   # let the popup really disappear
                 else:
-                    take(mode)
+                    go()
             except Exception as exc:  # noqa: BLE001
                 util.log("screenshot failed:", exc)
             return False

@@ -389,14 +389,9 @@ class QuickPanel(Gtk.Window):
         self.cfg.set("appearance.mode", "day" if night else "night")
 
     def _screenshot(self):
-        self.close_panel()
-
-        def run():
-            from ..screenshot import CaptureWindow
-            CaptureWindow().show_all()
-            return False
-
-        GLib.timeout_add(350, run)
+        # the shell freezes the screen first (so this panel can be in the
+        # capture) and closes the panel afterwards
+        self.shell.take_screenshot("gui")
 
     def _screenshot_with_panel(self):
         # Right-click on the Screenshot tile: capture INCLUDING this panel.

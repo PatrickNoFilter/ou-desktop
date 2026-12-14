@@ -280,9 +280,12 @@ class _RegionSelector(Gtk.Window):
         return False
 
 
-def select_region() -> GdkPixbuf.Pixbuf | None:
-    """Let the user drag a rectangle; returns the cropped capture or None."""
-    pb = capture_screen()
+def select_region(prefetched: GdkPixbuf.Pixbuf | None = None) -> GdkPixbuf.Pixbuf | None:
+    """Let the user drag a rectangle; returns the cropped capture or None.
+
+    With prefetched, the selection runs on that frozen image instead of a new
+    capture (so popups that were open can be selected after they closed)."""
+    pb = prefetched if prefetched is not None else capture_screen()
     if pb is None:
         return None
     loop = GLib.MainLoop()
@@ -307,8 +310,9 @@ def select_region() -> GdkPixbuf.Pixbuf | None:
 class CaptureWindow(Gtk.Window):
     """Screenshot dialog: pick a mode, capture, then preview with Copy/Save As."""
 
-    def __init__(self):
+    def __init__(self, prefetched: GdkPixbuf.Pixbuf | None = None):
         super().__init__(title="Screenshot")
+        self.prefetched = prefetched
         self.set_border_width(12)
         self.set_default_size(440, -1)
         self.set_position(Gtk.WindowPosition.CENTER)
@@ -350,6 +354,9 @@ class CaptureWindow(Gtk.Window):
         grid.attach(Gtk.Label(label="Delay (seconds)", xalign=0), 0, row, 1, 1)
         self.delay_spin = Gtk.SpinButton.new_with_range(0, 10, 1)
         self.delay_spin.set_value(0)
+        if self.prefetched is not None:
+            self.delay_spin.set_sensitive(False)
+            self.delay_spin.set_tooltip_text("Not available: the screen was already captured with the popup open")
         grid.attach(self.delay_spin, 1, row, 1, 1)
         row += 1
         self.save_check = Gtk.CheckButton(label="Save to Pictures")
@@ -404,13 +411,13 @@ class CaptureWindow(Gtk.Window):
         pb = None
         try:
             if mode == "region":
-                pb = select_region()
+                pb = select_region(self.prefetched)
             elif mode == "window":
                 rect = active_window_rect()
-                full = capture_screen()
+                full = self.prefetched or capture_screen()
                 pb = crop(full, *rect) if (rect and full) else full
             else:
-                pb = capture_screen()
+                pb = self.prefetched or capture_screen()
         except Exception as exc:  # noqa: BLE001
             util.log("capture failed:", exc)
         self.capture_btn.set_label("Capture")
@@ -548,20 +555,22 @@ def open_window(run_loop: bool = True) -> int:
 
 
 # -- entry point ---------------------------------------------------------------------------
-def take(mode: str = "region", clipboard: bool = True, ocr_it: bool = False) -> str | None:
+def take(mode: str = "region", clipboard: bool = True, ocr_it: bool = False,
+         prefetched: GdkPixbuf.Pixbuf | None = None) -> str | None:
     """Capture in the given mode, save the PNG and (optionally) copy it to the clipboard.
 
     With ocr_it the recognized text is copied instead of the image, so it can be
-    pasted into an AI chat as text.  Returns the saved file path, or None.
+    pasted into an AI chat as text.  With prefetched the already-captured image
+    is used instead of grabbing the screen again.  Returns the saved file path.
     """
     if mode == "region":
-        pb = select_region()
+        pb = select_region(prefetched)
     elif mode == "window":
         rect = active_window_rect()
-        full = capture_screen()
+        full = prefetched if prefetched is not None else capture_screen()
         pb = crop(full, *rect) if (rect and full) else full
     else:
-        pb = capture_screen()
+        pb = prefetched if prefetched is not None else capture_screen()
     if pb is None:
         return None
     path = save(pb)
