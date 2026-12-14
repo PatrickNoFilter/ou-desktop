@@ -121,17 +121,29 @@ class DetailPage(Gtk.Box):
         self.pack_end(self.footer, False, False, 0)
 
     def clear(self):
+        if getattr(self, "_spinner", None) is not None:
+            self._spinner.stop()
+            self._spinner = None
         for c in self.body.get_children():
             c.destroy()
 
-    def message(self, text: str):
+    def message(self, text: str, busy: bool = False):
+        """Replace the body with a message; busy adds a rotating spinner."""
         self.clear()
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row.set_halign(Gtk.Align.CENTER)
+        row.set_margin_top(24)
+        row.set_margin_bottom(24)
+        if busy:
+            spinner = Gtk.Spinner()
+            spinner.start()
+            self._spinner = spinner
+            row.pack_start(spinner, False, False, 0)
         lab = Gtk.Label(label=text)
         lab.get_style_context().add_class("dim")
-        lab.set_margin_top(24)
-        lab.set_margin_bottom(24)
-        lab.show()
-        self.body.pack_start(lab, False, False, 0)
+        row.pack_start(lab, False, False, 0)
+        row.show_all()
+        self.body.pack_start(row, False, False, 0)
 
     def add_footer_button(self, label: str, cb, icon: str | None = None):
         b = Gtk.Button()
@@ -704,20 +716,23 @@ class QuickPanel(Gtk.Window):
         self.svc.toggle_wifi()
         if sw.get_active():
             GLib.timeout_add(1800, lambda: (self._wifi_load(True), False)[1])
-            self.wifi_page.message("Searching for networks…")
+            self.wifi_page.message("Searching for networks…", busy=True)
 
     def _wifi_load(self, rescan=False):
         if not self.svc.net.state["wifi_on"]:
             return
-        if not self.wifi_page.body.get_children():
-            self.wifi_page.message("Searching for networks…")
+        if rescan or not self.wifi_page.body.get_children():
+            self.wifi_page.message("Searching for networks…", busy=True)
         util.in_thread(network.wifi_list, rescan, done=self._wifi_populate)
 
     def _wifi_populate(self, nets):
-        if self.page != "wifi" or nets is None:
+        if self.page != "wifi":
             return
         p = self.wifi_page
         p.clear()
+        if nets is None:
+            p.message("Could not search for networks")
+            return
         self._wifi_rows = {}
         if not nets:
             p.message("No networks found")
@@ -858,22 +873,28 @@ class QuickPanel(Gtk.Window):
         if not st["powered"]:
             self.bt_page.message("Bluetooth is turned off")
             return
+        if not self.bt_page.body.get_children():
+            self.bt_page.message("Loading devices…", busy=True)
         util.in_thread(bluetooth.devices, done=self._bt_populate)
 
     def _bt_scan(self):
         if not self.svc.bt.state["powered"]:
             return
         self.bt_scan_btn.set_sensitive(False)
+        self.bt_page.message("Scanning for devices…", busy=True)
         def done(_):
             self.bt_scan_btn.set_sensitive(True)
             self._bt_load()
         util.in_thread(bluetooth.scan, 8, done=done)
 
     def _bt_populate(self, devs):
-        if self.page != "bt" or devs is None:
+        if self.page != "bt":
             return
         p = self.bt_page
         p.clear()
+        if devs is None:
+            p.message("Could not read Bluetooth devices")
+            return
         if not devs:
             p.message("No devices yet. Tap “Scan for devices”.")
             return
