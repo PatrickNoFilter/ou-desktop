@@ -390,11 +390,13 @@ class QuickPanel(Gtk.Window):
 
     def _screenshot(self):
         self.close_panel()
-        for cmd in (["xfce4-screenshooter"], ["gnome-screenshot", "-i"], ["flameshot", "gui"], ["spectacle"]):
-            if util.have(cmd[0]):
-                GLib.timeout_add(350, lambda c=cmd: (util.spawn(c), False)[1])
-                return
-        util.log("no screenshot tool found")
+
+        def run():
+            from ..screenshot import CaptureWindow
+            CaptureWindow().show_all()
+            return False
+
+        GLib.timeout_add(350, run)
 
     def _screenshot_with_panel(self):
         # Right-click on the Screenshot tile: capture INCLUDING this panel.
